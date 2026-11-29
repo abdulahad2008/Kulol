@@ -24,6 +24,7 @@ button:focus-visible {
 main {
   position: relative;
   max-width: 520px;
+  height: 100vh;
   height: 100svh;
   min-height: 650px;
   margin: auto;
@@ -343,6 +344,7 @@ header {
   font-size: 13px;
 }
 dialog {
+  max-height: 90vh;
   max-height: 90svh;
   overscroll-behavior: contain;
 }
@@ -488,3 +490,5 @@ main {
 .guide-label {
   font-size: 14px;
 }
+
+dialog[open]{position:fixed;inset:5vh auto auto 50%;transform:translateX(-50%);margin:0;z-index:20}

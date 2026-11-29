@@ -1,4 +1,4 @@
-﻿# Kulol
+# Kulol
 
 A browser-only pottery workshop with 24 original rotational profiles, Uzbek Latin text, hollow clay geometry, target outlines, silhouette scoring, and per-model records on this device. Built with Vite, TypeScript, and Three.js. Working branch: `kulol`.
 
@@ -8,15 +8,17 @@ Node 22.12+ (tested on Node 26.7.0):
 
 ```sh
 npm ci
-npm run dev -- --host 0.0.0.0
+npm run build
+npm start
+# In a separate terminal:
 npm test
 npm run test:interaction
 npm run build
 npm run preview -- --host 0.0.0.0
 ```
 
-Development: http://localhost:5173. Production preview: http://localhost:4173.
-On the same Wi-Fi, this computer currently uses `10.1.20.207`: open `http://10.1.20.207:5173` (development) or `http://10.1.20.207:4173` (production) on a phone. Keep the server running. These are LAN addresses, not hosted URLs; the address can change. Network isolation/firewall rules can prevent access. No firewall settings were changed.
+Phone server: http://localhost:5173 (`npm start`, compressed production files). Alternate Vite preview: http://localhost:4173. For development, stop the phone server first, then use `npm run dev -- --host 0.0.0.0`.
+On the same Wi-Fi, this computer currently uses `10.1.20.207`: open `http://10.1.20.207:5173` (compressed production) or `http://10.1.20.207:4173` (production) on a phone. Keep the server running. These are LAN addresses, not hosted URLs; the address can change. Network isolation/firewall rules can prevent access. No firewall settings were changed.
 
 Upload the contents of `dist/` to any static host. Relative asset URLs support a subdirectory. No backend, accounts, analytics, remote fonts, or external art requests. Records belong to each browser origin: localhost, LAN and a hosted domain have separate records.
 
@@ -41,3 +43,6 @@ Original silhouettes: [contact sheet](docs/profiles.png). This is a profile QA i
 ## Attribution
 
 Profiles, procedural ornament, UI and sounds are original to this project, inspired by the supplied Rishtan direction, and do not claim historical reproduction. Three.js (MIT): https://threejs.org/license/ — its complete license ships in `public/THREE-LICENSE.txt`. Vite's license and bundled notices ship in `public/VITE-LICENSE.txt`. Both are copied into the static build. System fonts only.
+
+
+Phone startup recovery: the initial HTML displays a loading screen before JavaScript downloads. Module/startup failures and WebGL context loss display a retry message. Touch devices use a 1x pixel ratio with antialiasing disabled. `npm start` serves gzip-compressed build files with revalidation, keeping the original 5173 origin and its records. Re-run `npm run build` after changing source; the server reads the current build on each request. The computer must remain awake and connected to Wi-Fi.

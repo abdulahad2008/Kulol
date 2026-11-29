@@ -10,7 +10,87 @@
     <title>Kulol · Loydan piyolagacha</title>
   </head>
   <body>
+    <section
+      id="startup"
+      role="status"
+      aria-live="polite"
+      style="
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: #243e39;
+        color: #eee7d5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        font-family: Arial, sans-serif;
+        text-align: center;
+      "
+    >
+      <div style="max-width: 360px">
+        <h1 style="font-family: Georgia, serif; font-size: 40px">Kulol</h1>
+        <p id="startup-message">Ustaxona yuklanmoqda…</p>
+        <p
+          id="startup-detail"
+          style="font-size: 14px; overflow-wrap: anywhere"
+        ></p>
+        <button
+          id="startup-retry"
+          hidden
+          style="
+            min-height: 48px;
+            padding: 12px 24px;
+            border: 0;
+            border-radius: 10px;
+            background: #ead3a7;
+            color: #243e39;
+            font-size: 16px;
+          "
+        >
+          Qayta yuklash</button
+        ><noscript
+          >O‘ynash uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</noscript
+        >
+      </div>
+    </section>
     <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script>
+      (function () {
+        var ready = false,
+          overlay = document.getElementById("startup");
+        function fail(detail) {
+          if (ready) return;
+          overlay.style.display = "flex";
+          document.getElementById("startup-message").textContent =
+            "Ustaxona ochilmadi.";
+          document.getElementById("startup-detail").textContent = String(
+            detail || "Sahifani qayta yuklang.",
+          );
+          document.getElementById("startup-retry").hidden = false;
+        }
+        window.addEventListener("kulol:ready", function () {
+          ready = true;
+          overlay.style.display = "none";
+        });
+        window.addEventListener("kulol:error", function (e) {
+          ready = false;
+          fail(e.detail);
+        });
+        window.addEventListener("error", function (e) {
+          fail(e.message || "O‘yin fayli yuklanmadi. Qayta urinib ko‘ring.");
+        });
+        document.getElementById("startup-retry").onclick = function () {
+          location.reload();
+        };
+        setTimeout(function () {
+          if (!ready)
+            fail(
+              "Yuklash cho‘zildi. Wi-Fi ulanishini tekshiring va qayta urinib ko‘ring.",
+            );
+        }, 25000);
+      })();
+    </script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

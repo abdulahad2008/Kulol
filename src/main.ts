@@ -1,4 +1,4 @@
-import * as THREE from "three";
+﻿import * as THREE from "three";
 import {
   models,
   fresh,
@@ -66,14 +66,31 @@ function bestUI() {
     .join("");
 }
 bestUI();
+const lightGraphics =
+  matchMedia("(pointer: coarse)").matches ||
+  new URLSearchParams(window.location.search).get("quality") === "low";
 let renderer: THREE.WebGLRenderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !lightGraphics,
+    alpha: true,
+    powerPreference: "low-power",
+  });
 } catch (error) {
   cue.textContent = uz.noWebGL;
-  throw error;
+  throw new Error(uz.noWebGL);
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, lightGraphics ? 1 : 1.5));
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  window.dispatchEvent(
+    new window.CustomEvent("kulol:error", { detail: uz.noWebGL }),
+  );
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  firstFrame = true;
+});
 renderer.setClearColor(0, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene(),
@@ -277,8 +294,8 @@ function refresh() {
 function resize() {
   gesture = null;
   band.visible = false;
-  const w = studio.clientWidth,
-    h = studio.clientHeight;
+  const w = Math.max(1, studio.clientWidth),
+    h = Math.max(1, studio.clientHeight);
   renderer.setSize(w, h, false);
   viewSpan = Math.max(4.4, (3.5 * w) / h);
   camera.position.set(0, 5.55, 10);
@@ -292,7 +309,9 @@ function resize() {
   if (phase === "result" && score(shape, target) < 100)
     showBand(correction(shape, target).band);
 }
-new ResizeObserver(resize).observe(studio);
+if (typeof ResizeObserver !== "undefined")
+  new ResizeObserver(resize).observe(studio);
+window.addEventListener("resize", resize);
 function project(x: number, y: number, z = 0) {
   const p = new THREE.Vector3(x, y + footY, z).project(camera),
     rect = canvas.getBoundingClientRect();
@@ -356,7 +375,7 @@ canvas.addEventListener("pointerdown", (e) => {
     side: e.clientX < c.x ? -1 : 1,
     rim: nearRim,
     intent: "",
-    start: structuredClone(shape),
+    start: { height: shape.height, radii: [...shape.radii] },
   };
   canvas.setPointerCapture(e.pointerId);
   showBand(t);
@@ -474,12 +493,17 @@ finish.onclick = () => {
     matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650,
   );
 };
+function closeCollection() {
+  if (dialog.close) dialog.close();
+  else dialog.removeAttribute("open");
+}
 $("#collection").onclick = () => {
   gesture = null;
   band.visible = false;
-  dialog.showModal();
+  if (dialog.showModal) dialog.showModal();
+  else dialog.setAttribute("open", "");
 };
-$("#close").onclick = () => dialog.close();
+$("#close").onclick = () => closeCollection();
 $("#tiles").onclick = (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
   if (!button) return;
@@ -489,7 +513,7 @@ $("#tiles").onclick = (e) => {
   $(".heading .eyebrow").textContent = uz.families[target.family];
   updateGuide();
   bestUI();
-  dialog.close();
+  closeCollection();
   retry();
 };
 $("#sound").onclick = () => {
@@ -503,9 +527,15 @@ refresh();
 resize();
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 let last = 0;
+let firstFrame = true;
 renderer.setAnimationLoop((time) => {
   if (!reduced.matches && phase === "clay")
     wheel.rotation.y += Math.min((time - last) / 1000, 0.04) * 0.16;
   last = time;
+  if (document.hidden) return;
   renderer.render(scene, camera);
+  if (firstFrame) {
+    firstFrame = false;
+    window.dispatchEvent(new window.CustomEvent("kulol:ready"));
+  }
 });

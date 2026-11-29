@@ -1,4 +1,4 @@
-﻿# QA report — 28 November 2026
+# QA report — 28 November 2026
 
 ## Implemented
 
@@ -44,3 +44,12 @@ CPU measurement on this Windows host: 2,000 pointer-handler samples, approximate
 - Profile continuous drags on a representative midrange phone: require >=30 FPS, aim for 60. GPU performance is the principal unverified release gate.
 
 No known failing automated checks remain. Human fairness, rendered appearance, native touch behavior and real-phone performance remain unverified.
+
+
+## Phone-loading fix — 29 November 2026
+
+The user reported slow loading and a blank screen. The exact phone/browser error was not available, so the root cause is not claimed as reproduced. Both LAN listeners were running and the Wi-Fi IP was unchanged. The 5173 link was serving development modules. Replaced that listener with a gzip production server on the same origin; confirmed HTTP 200 and gzip decoding for the HTML and every JS/CSS file through 10.1.20.207:5173. Total compressed startup payload: 138,713 bytes. No firewall changes or record deletion.
+
+Added immediate loading HTML, import/runtime startup failure reporting, retry, a slow-load timeout, and WebGL context-loss reporting. Reduced touch-device graphics load to DPR 1 with antialiasing disabled; added older-browser build targets and viewport fallbacks; removed the structuredClone dependency from shaping. The renderer still requires WebGL 2 ([Three.js documentation](https://threejs.org/docs/pages/WebGLRenderer)); a compatible GPU/browser remains necessary.
+
+Build, nine core test groups, full simulated interaction suite and startup UI tests pass. `npm run test:startup` covers initial loading, failure/retry display and successful first-frame dismissal. No claim of verification on the user's phone. Awaiting their device/browser details and retry result.
