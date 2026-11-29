@@ -21,9 +21,9 @@ Upload the contents of `dist/` to any static host. No backend, accounts or netwo
 
 ## One round
 
-1. Hold the side steady while the turning high spot runs true. The cue advances from actual runout reduction.
-2. Hold the top center, then ease outward. The depression and floor open over successive turns. Release when the pull cue appears.
-3. Touch the lower wall and climb steadily over several turns. A small outward/inward offset widens/collars the clay; returning toward first contact relaxes the grip. A gentle downward pass compresses locally for low forms. There is no rim-height shortcut.
+1. Hold the large thumb pad below the wheel. The clay centers from actual runout reduction, then opens automatically over successive turns. Instructions and progress stay above the wheel, clear of the thumb.
+2. Keep holding until the shaping cue appears, then slide slowly upward on the pad. A short stroke moves the paired grip from the lower wall toward the rim. Lift and press again for another pass.
+3. Slide a little left to narrow, right to widen; return toward first contact to relax. An eight-pixel dead zone ignores sideways tremor and shaping force is bounded. Direct contact on the clay remains available: climb from the lower wall, moving away from the axis to widen and toward it to collar. Both controls use the same rotating contact and finite clay; there is no whole-pot stretch shortcut.
 4. **Tayyor** banks a standing vessel. Another forceful pull may improve its shape or thin a supporting band. Release on a warning or finish. A collapse folds at its failed support and never saves a record.
 5. **Kesim** on either result shows the actual weakest section; **Qayta urinish** immediately starts the same model with the same clay amount.
 
@@ -32,6 +32,7 @@ The speed button cycles working → slow → stop, with ramps/coasting. **Namuna
 ## Architecture and invariants
 
 - `src/main.ts`: pointer samples → queued contacts → simulation update → existing Three mesh, guide, finish and record UI. Input handlers never assign a silhouette or whole-pot height.
+- `src/thumb.ts`: remote thumb-pad mapping with a sideways dead zone, short vertical travel and bounded shaping force.
 - `src/throwing.ts`: deterministic 120 Hz simulation; 16 bands × 24 sectors, local radius/height/material, mass-derived wall thickness, floor material, angular swept contact, support stress and fold. A 60 ms input buffer interpolates ordinary pointer samples. Hidden-tab time is discarded; blur/cancel releases the grip.
 - `src/core.ts`: original 24 stable IDs/profiles, shared-coordinate scorer, correction and versioned record store. Mean outer radii are sampled in common physical heights across sectors, zero above a sector's rim. Wheel angle never enters the score. Existing scores and IDs are unchanged.
 - `src/studio.ts`: original procedural glaze/ridges and gesture-gated synthesis. Wheel sound uses the simulation angle and speed.
@@ -49,4 +50,4 @@ Profiles, patterns, sound and UI assets are original. The mechanics are informed
 
 Three.js MIT license and Vite notices ship in `public/` and are copied into `dist/`. No external fonts or art requests.
 
-LAN connection repair: Windows Firewall rule `Kulol-Private-WiFi-5173` allows inbound TCP 5173 only for `C:\Program Files\nodejs\node.exe`, on the private Wi-Fi interface, addressed to `10.1.20.207`, from the local subnet. The server was responding locally but had no matching inbound Node/5173 allowance when Safari reported a timeout. The rule is enabled; confirmation from the phone is still pending. If the computer's LAN address changes, both the URL and this address-scoped rule need updating.
+LAN connection repair: Windows Firewall rule `Kulol-Private-WiFi-5173` allows inbound TCP 5173 only for `C:\Program Files\nodejs\node.exe`, on the private Wi-Fi interface, addressed to `10.1.20.207`, from the local subnet. The server was responding locally but had no matching inbound Node/5173 allowance when Safari reported a timeout. The user confirmed the phone connection works. If the computer's LAN address changes, both the URL and this address-scoped rule need updating.

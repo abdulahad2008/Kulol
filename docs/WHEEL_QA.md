@@ -54,9 +54,15 @@ CPU geometry diagnostics were visually inspected and corrected for folds extendi
 
 ## Phone / human playtest checklist
 
-1. Open the same `http://10.1.20.207:5173` origin with the computer awake. Hold the side until the centering cue advances; open at the top, then make a slow lower-to-upper pull without off-screen help.
+1. Open the same `http://10.1.20.207:5173` origin with the computer awake. Hold the pad below the wheel until the clay centers and opens, then slide slowly upward without lifting. Check that instructions remain readable and a short stroke gives controllable movement. Lift and repeat for another pass.
 2. Hide Namuna and mute sound. Confirm wheel speed, the travelling clay mark, and a returning uneven lip are readable. Compare stopped contact with a full turn. Try reduced motion and its steady readout.
 3. Finish a sturdy piyola. Retry, make a small wobble, then try a controlled pass. Retry again and deliberately overload the lower support; release on the warning once, then persist on another run to see the fold.
 4. Before Kesim, ask a potter to point to the weak area. Compare their prediction to the actual marked section. Do not report this as completed until a person does it.
 5. Play a broad platter and a narrow-neck form; check all collection controls, touch cancellation, app background/return, refresh records and 360/390-pixel layouts.
 6. Measure continuous-drag FPS on a representative midrange phone. Require >=30 FPS before declaring the upgrade device-verified.
+
+## Thumb-control usability repair
+
+The user confirmed the phone connection works, then reported that holding the middle of the screen obscured text and made control difficult. The default interaction now uses a separate, large pad below the wheel. Instructions occupy a fixed-height panel above it; accuracy and guide controls are outside the canvas. One continuous hold centers and opens, then transitions to shaping without requiring a precisely placed second touch. Short upward strokes move the paired grip up the wall. Left/right shaping has an eight-pixel dead zone and bounded force. Direct clay contact remains available. Physics, scoring, target IDs and records are unchanged.
+
+The actual-entry Happy DOM test completed continuous pad hold, opening, an upward pull, cancellation, finish and one-tap retry. It verifies text is outside the touch surface. Existing representative rounds, collapse, section, record reload, secondary touch and resize-handler checks also pass. Three mapper tests cover tremor, bounded horizontal force, short upward travel and stationary preparation. These are automated handler/math checks, not browser layout or phone touch verification. The revised controls still need the user's phone check; no successful human test of this revision is claimed.

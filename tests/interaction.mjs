@@ -32,12 +32,12 @@ globalThis.ResizeObserver = class {
 };
 Object.defineProperty(window.HTMLElement.prototype, "clientWidth", {
   get() {
-    return size.w;
+    return this.id === "touchpad" ? size.w - 32 : size.w;
   },
 });
 Object.defineProperty(window.HTMLElement.prototype, "clientHeight", {
   get() {
-    return size.h;
+    return this.id === "touchpad" ? 112 : size.h;
   },
 });
 window.HTMLCanvasElement.prototype.getBoundingClientRect = function () {
@@ -60,6 +60,22 @@ window.HTMLCanvasElement.prototype.hasPointerCapture = function (id) {
 };
 window.HTMLCanvasElement.prototype.releasePointerCapture = function () {
   this.capture = null;
+};
+for (const name of [
+  "setPointerCapture",
+  "hasPointerCapture",
+  "releasePointerCapture",
+])
+  window.HTMLElement.prototype[name] = window.HTMLCanvasElement.prototype[name];
+window.HTMLElement.prototype.getBoundingClientRect = function () {
+  return {
+    left: 16,
+    top: 500,
+    width: size.w - 32,
+    height: 112,
+    right: size.w - 16,
+    bottom: 612,
+  };
 };
 window.document.body.innerHTML = '<div id="app"></div>';
 await mkdir(".qa", { recursive: true });
@@ -153,7 +169,7 @@ function pressHold(p, seconds, end = p) {
 function centerOpen() {
   let s = section();
   pressHold(point(s.radii[24], s.height * 0.5), 10);
-  assert.match($("#cue").textContent, /O‘rtasini/);
+  assert.match($("#cue").textContent, /ochil/);
   s = section();
   const top = point(0, s.height);
   pressHold(top, 10, { x: top.x + 18, y: top.y });
@@ -162,6 +178,47 @@ function centerOpen() {
 assert.match($("#cue").textContent, /markazga/);
 assert.equal($("#finish").disabled, true);
 assert.equal(document.querySelectorAll("[data-id]").length, 24);
+const pad = $("#touchpad");
+assert.ok(!$("#studio").contains($("#cue")));
+assert.ok(!$("#studio").contains($("#live")));
+assert.ok(!pad.contains($("#cue")));
+function padEvent(type, x = 195, y = 580, id = 71) {
+  pad.dispatchEvent(
+    new PointerEvent(type, {
+      pointerId: id,
+      isPrimary: true,
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+    }),
+  );
+}
+padEvent("pointerdown");
+run(22);
+assert.equal($("#finish").disabled, false);
+assert.match($("#cue").textContent, /Maydonda/);
+const padBefore = section().height;
+run(6, (f) => padEvent("pointermove", 195, 580 - f * 55));
+padEvent("pointerup", 195, 525);
+run(0.2);
+assert.ok(section().height > padBefore);
+padEvent("pointerdown");
+padEvent("pointercancel");
+run(0.2);
+const padCancelled = Array.from(pot().geometry.attributes.position.array);
+run(0.5);
+assert.deepEqual(
+  Array.from(pot().geometry.attributes.position.array),
+  padCancelled,
+);
+$("#finish").click();
+await new Promise((r) => setTimeout(r, 5));
+assert.equal(pad.hidden, true);
+$("#finish").click();
+assert.equal(pad.hidden, false);
+console.log(
+  "PASS thumb-pad continuous hold centers/opens, short stroke raises clay, cancel, result and retry; text outside touch surface",
+);
 const played = [];
 for (const index of [0, 4, 8, 18]) {
   $("#collection").click();

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc && vite build",
-    "test": "tsx --test src/core.test.ts src/throwing.test.ts",
+    "test": "tsx --test src/core.test.ts src/throwing.test.ts src/thumb.test.ts",
     "preview": "vite preview --host 0.0.0.0",
     "test:interaction": "node --import tsx tests/interaction.mjs",
     "start": "node scripts/serve.mjs",

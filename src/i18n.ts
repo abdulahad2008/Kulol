@@ -1,4 +1,12 @@
 ﻿export const uz = {
+  padCenter: "Pastdagi maydonni bosib turing — loyni markazga keltiring.",
+  padOpen: "Ushlab turing — loyning o‘rtasi ochilmoqda.",
+  padPull: "Maydonda sekin yuqoriga suring. Chap — tor, o‘ng — keng.",
+  padNarrow: "Tor",
+  padWide: "Keng",
+  holdProgress: "Loyni tayyorlash",
+  steps: ["1 · Markazlash", "2 · Ochish", "3 · Shakl berish"],
+
   turns: "aylanish",
   bank: "Shaklni hozir yakunlashingiz mumkin.",
   center: "Loyni markazga keltiring.",

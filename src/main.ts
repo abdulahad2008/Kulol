@@ -9,16 +9,18 @@ import {
   type Shape,
 } from "./core";
 import "./style.css";
+import { thumbMotion } from "./thumb";
 import { Throwing, SECTORS, BANDS, TAU, type Hand } from "./throwing";
 import { uz } from "./i18n";
 import { createGlaze, createRidges, Sound } from "./studio";
 let target = models[0];
 const sound = new Sound();
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = `<main><header><div class="brand">${uz.title}<span>${uz.subtitle}</span></div><button id="sound" class="quiet" aria-label="${uz.mute}">♪</button><button id="collection" class="quiet">${uz.collection} <span>24</span></button></header><section class="heading"><div class="eyebrow">${uz.families[target.family]}</div><h1>${target.name}</h1><p id="cue">${uz.center}</p></section><div id="studio"><canvas aria-label="${uz.canvas}"></canvas><button id="guide" class="guide-label quiet" aria-pressed="true">${uz.guide}</button><div id="live"><span>${uz.accuracy}</span><strong>—</strong></div></div><div id="wheel-controls"><button id="speed" class="quiet">${uz.speedWorking}</button><span id="turn" aria-hidden="true">◷</span><button id="slice" class="quiet" hidden>${uz.slice}</button></div><section id="results" hidden aria-live="polite"></section><footer><div id="hint">${uz.rehearsal}</div><button id="finish" class="primary" disabled>${uz.finish}<span>✓</span></button><div id="best">${uz.best} <b>—</b></div></footer><dialog><button id="close" class="quiet">${uz.back}</button><div class="eyebrow">${uz.all}</div><h2>${uz.choose}</h2><div id="tiles"></div></dialog><dialog id="section-dialog"><button id="close-slice" class="quiet">${uz.back}</button><h2>${uz.slice}</h2><div id="section-art"></div><p id="section-note"></p></dialog></main>`;
+app.innerHTML = `<main><header><div class="brand">${uz.title}<span>${uz.subtitle}</span></div><button id="sound" class="quiet" aria-label="${uz.mute}">♪</button><button id="collection" class="quiet">${uz.collection} <span>24</span></button></header><section class="heading"><div class="eyebrow">${uz.families[target.family]}</div><h1>${target.name}</h1><div class="coaching"><span id="step">${uz.steps[0]}</span><p id="cue">${uz.padCenter}</p><progress id="hold-progress" max="1" value="0" aria-label="${uz.holdProgress}"></progress></div></section><div id="scene-toolbar"><button id="guide" class="guide-label quiet" aria-pressed="true">${uz.guide}</button><div id="live"><span>${uz.accuracy}</span><strong>—</strong></div></div><div id="studio"><canvas aria-label="${uz.canvas}"></canvas></div><div id="wheel-controls"><button id="speed" class="quiet">${uz.speedWorking}</button><span id="turn" aria-hidden="true">◷</span><button id="slice" class="quiet" hidden>${uz.slice}</button></div><button id="touchpad" aria-label="${uz.padCenter}" aria-describedby="cue"><span class="pad-left" aria-hidden="true">${uz.padNarrow}</span><span class="pad-up" aria-hidden="true">↑</span><span class="pad-right" aria-hidden="true">${uz.padWide}</span><span class="pad-grip" aria-hidden="true"></span></button><section id="results" hidden aria-live="polite"></section><footer><div id="hint">${uz.rehearsal}</div><button id="finish" class="primary" disabled>${uz.finish}<span>✓</span></button><div id="best">${uz.best} <b>—</b></div></footer><dialog><button id="close" class="quiet">${uz.back}</button><div class="eyebrow">${uz.all}</div><h2>${uz.choose}</h2><div id="tiles"></div></dialog><dialog id="section-dialog"><button id="close-slice" class="quiet">${uz.back}</button><h2>${uz.slice}</h2><div id="section-art"></div><p id="section-note"></p></dialog></main>`;
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>("canvas"),
   studio = $("#studio"),
+  touchpad = $<HTMLButtonElement>("#touchpad"),
   cue = $("#cue"),
   finish = $<HTMLButtonElement>("#finish"),
   results = $("#results"),
@@ -319,18 +321,33 @@ function refresh() {
 }
 function coach() {
   if (phase !== "clay") return;
-  cue.textContent =
+  const stageIndex = sim.stage === "center" ? 0 : sim.stage === "open" ? 1 : 2;
+  const text =
     sim.stage === "center"
-      ? uz.center
+      ? uz.padCenter
       : sim.stage === "open"
-        ? uz.openWheel
+        ? uz.padOpen
         : sim.warning
           ? sim.hand
             ? uz.thin
             : uz.bank
           : sim.rushed
             ? uz.rushed
-            : uz.pull;
+            : uz.padPull;
+  if (cue.textContent !== text) cue.textContent = text;
+  const step = $("#step");
+  if (step.textContent !== uz.steps[stageIndex])
+    step.textContent = uz.steps[stageIndex];
+  const progress = $<HTMLProgressElement>("#hold-progress");
+  progress.value =
+    sim.stage === "center"
+      ? clamp(1 - sim.runout() / 0.075, 0, 1)
+      : sim.stage === "open"
+        ? sim.opening.reduce((a, b) => a + b, 0) / SECTORS
+        : 1;
+  progress.style.opacity = stageIndex === 2 ? "0" : "1";
+  if (touchpad.getAttribute("aria-label") !== text)
+    touchpad.setAttribute("aria-label", text);
   finish.disabled = !sim.canFinish;
   fixedGuide.visible = sim.stage === "center";
 }
@@ -378,6 +395,10 @@ let gesture: null | {
   startY: number;
   side: number;
   mode: Hand["mode"];
+  pad?: boolean;
+  lastX?: number;
+  lastY?: number;
+  startHeight: number;
 } = null;
 function at() {
   return (performance.now() - epoch) / 1000;
@@ -385,14 +406,41 @@ function at() {
 function cancelHand() {
   const old = gesture;
   gesture = null;
-  if (old && canvas.hasPointerCapture(old.id))
-    canvas.releasePointerCapture(old.id);
+  const surface = old?.pad ? touchpad : canvas;
+  if (old && surface.hasPointerCapture(old.id))
+    surface.releasePointerCapture(old.id);
+  touchpad.classList.remove("pressed");
   sim.enqueue({ time: at(), hand: null });
   for (const grip of grips) grip.visible = false;
 }
 function sendHand(e: PointerEvent) {
   const g = gesture;
   if (!g) return;
+  if (g.pad) {
+    g.lastX = e.clientX;
+    g.lastY = e.clientY;
+    const input = thumbMotion({
+      mode: g.mode,
+      startY: g.startY,
+      startHeight: g.startHeight,
+      width: touchpad.clientWidth,
+      height: touchpad.clientHeight,
+      dx: e.clientX - g.x,
+      dy: e.clientY - g.y,
+    });
+    sim.enqueue({
+      time: at(),
+      hand: {
+        id:
+          g.id +
+          (g.mode === "center" ? 0 : g.mode === "open" ? 100000 : 200000),
+        mode: g.mode,
+        ...input,
+        azimuth: 0,
+      },
+    });
+    return;
+  }
   const unit = project(0, 0).y - project(0, 1).y;
   const y = clamp(g.startY - (e.clientY - g.y) / unit, 0.05, 2.7);
   sim.enqueue({
@@ -438,6 +486,7 @@ canvas.addEventListener("pointerdown", (e) => {
     x: e.clientX,
     y: e.clientY,
     startY: t * shape.height,
+    startHeight: shape.height,
     side,
     mode:
       sim.stage === "center"
@@ -464,10 +513,49 @@ canvas.addEventListener("pointermove", (e) => {
   }
   sendHand(e);
 });
-for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
-  canvas.addEventListener(event, (e) => {
-    if ((e as PointerEvent).pointerId === gesture?.id) cancelHand();
-  });
+for (const surface of [canvas, touchpad])
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+    surface.addEventListener(event, (e) => {
+      if ((e as PointerEvent).pointerId === gesture?.id) cancelHand();
+    });
+touchpad.addEventListener("pointerdown", (e) => {
+  sound.unlock();
+  if (phase !== "clay" || gesture || !e.isPrimary) return;
+  gesture = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    startY: Math.max(0.14, shape.height * 0.22),
+    startHeight: shape.height,
+    side: 1,
+    mode:
+      sim.stage === "center"
+        ? "center"
+        : sim.stage === "open"
+          ? "open"
+          : "pull",
+    pad: true,
+  };
+  touchpad.classList.add("pressed");
+  touchpad.setPointerCapture(e.pointerId);
+  sendHand(e);
+  e.preventDefault();
+});
+touchpad.addEventListener("pointermove", (e) => {
+  if (!gesture?.pad || gesture.id !== e.pointerId) return;
+  const rect = touchpad.getBoundingClientRect();
+  if (
+    e.clientX < rect.left - 40 ||
+    e.clientX > rect.right + 40 ||
+    e.clientY < rect.top - 60 ||
+    e.clientY > rect.bottom + 40
+  ) {
+    cancelHand();
+    return;
+  }
+  sendHand(e);
+  e.preventDefault();
+});
 window.addEventListener("blur", () => {
   cancelHand();
   sim.resetClock(at());
@@ -540,6 +628,7 @@ $("#close-slice").onclick = () => {
 };
 function collapsed() {
   phase = "collapsed";
+  touchpad.hidden = true;
   cancelHand();
   guideMaterial.opacity = 0;
   finish.disabled = false;
@@ -554,6 +643,7 @@ function collapsed() {
 function retry() {
   clearTimeout(timer);
   phase = "clay";
+  touchpad.hidden = false;
   opened = false;
   sim = new Throwing(target);
   geometryRevision = -1;
@@ -573,7 +663,8 @@ function retry() {
   $("#hint").hidden = false;
   finish.textContent = uz.finish;
   finish.disabled = true;
-  cue.textContent = uz.center;
+  cue.textContent = uz.padCenter;
+  $("#step").textContent = uz.steps[0];
   refresh();
   resize();
 }
@@ -586,6 +677,7 @@ finish.onclick = () => {
   cancelHand();
   shape = sim.shape();
   phase = "firing";
+  touchpad.hidden = true;
   finish.disabled = true;
   cue.textContent = uz.firing;
   band.visible = false;
@@ -672,6 +764,40 @@ renderer.setAnimationLoop((time) => {
       lastScore = time;
     }
     if (sim.stage === "collapsed" && phase === "clay") collapsed();
+    if (gesture?.pad && gesture.mode === "center" && sim.stage === "open") {
+      gesture.mode = "open";
+      gesture.startHeight = shape.height;
+      sim.enqueue({
+        time: at(),
+        hand: {
+          id: gesture.id + 100000,
+          mode: "open",
+          y: shape.height,
+          offset: 0.16,
+          azimuth: 0,
+        },
+      });
+    } else if (
+      gesture?.pad &&
+      gesture.mode === "open" &&
+      sim.stage === "shape"
+    ) {
+      gesture.mode = "pull";
+      gesture.x = gesture.lastX ?? gesture.x;
+      gesture.y = gesture.lastY ?? gesture.y;
+      gesture.startY = Math.max(0.14, shape.height * 0.22);
+      gesture.startHeight = shape.height;
+      sim.enqueue({
+        time: at(),
+        hand: {
+          id: gesture.id + 200000,
+          mode: "pull",
+          y: gesture.startY,
+          offset: 0,
+          azimuth: 0,
+        },
+      });
+    }
     coach();
   }
   wheelhead.rotation.y = reducedMotion.matches ? 0 : -sim.angle;
