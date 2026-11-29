@@ -1,4 +1,22 @@
 ﻿export const uz = {
+  turns: "aylanish",
+  bank: "Shaklni hozir yakunlashingiz mumkin.",
+  center: "Loyni markazga keltiring.",
+  openWheel: "O‘rtasini bosib turing, so‘ng sekin chetga suring.",
+  pull: "Pastki devordan sekin yuqoriga torting.",
+  rushed: "Qo‘lingizni sekinroq ko‘taring.",
+  thin: "Devor yupqalashmoqda. Qo‘lingizni oling.",
+  collapseBase: "Pastki devor yupqalashib, yuqori qismini ko‘tara olmadi.",
+  collapseWall: "Yupqalashgan devor yuqori qismini ko‘tara olmadi.",
+  speedStop: "To‘xtash",
+  speedSlow: "Sekin",
+  speedWorking: "Ish tezligi",
+  slice: "Kesim",
+  weakBand: "Eng zaif joy",
+  workshopUnits: "ustaxona birligi / 100",
+  rpm: "ayl/min",
+  rehearsal: "Markazlang · oching · sekin torting",
+
   modelNames: [
     "Ochiq piyola",
     "Dumaloq piyola",

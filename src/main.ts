@@ -1,23 +1,21 @@
-﻿import * as THREE from "three";
+import * as THREE from "three";
 import {
   models,
-  fresh,
   score,
   correction,
-  widen,
   clamp,
-  limits,
   N,
   Records,
   type Shape,
 } from "./core";
 import "./style.css";
+import { Throwing, SECTORS, BANDS, TAU, type Hand } from "./throwing";
 import { uz } from "./i18n";
 import { createGlaze, createRidges, Sound } from "./studio";
 let target = models[0];
 const sound = new Sound();
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = `<main><header><div class="brand">${uz.title}<span>${uz.subtitle}</span></div><button id="sound" class="quiet" aria-label="${uz.mute}">♪</button><button id="collection" class="quiet">${uz.collection} <span>24</span></button></header><section class="heading"><div class="eyebrow">${uz.families[target.family]}</div><h1>${target.name}</h1><p id="cue">${uz.open}</p></section><div id="studio"><canvas aria-label="${uz.canvas}"></canvas><div class="guide-label">⋮ ${uz.guide}</div><div id="live"><span>${uz.accuracy}</span><strong>—</strong></div></div><section id="results" hidden aria-live="polite"></section><footer><div id="hint">${uz.height}</div><button id="finish" class="primary" disabled>${uz.finish}<span>✓</span></button><div id="best">${uz.best} <b>—</b></div></footer><dialog><button id="close" class="quiet">${uz.back}</button><div class="eyebrow">${uz.all}</div><h2>${uz.choose}</h2><div id="tiles"></div></dialog></main>`;
+app.innerHTML = `<main><header><div class="brand">${uz.title}<span>${uz.subtitle}</span></div><button id="sound" class="quiet" aria-label="${uz.mute}">♪</button><button id="collection" class="quiet">${uz.collection} <span>24</span></button></header><section class="heading"><div class="eyebrow">${uz.families[target.family]}</div><h1>${target.name}</h1><p id="cue">${uz.center}</p></section><div id="studio"><canvas aria-label="${uz.canvas}"></canvas><button id="guide" class="guide-label quiet" aria-pressed="true">${uz.guide}</button><div id="live"><span>${uz.accuracy}</span><strong>—</strong></div></div><div id="wheel-controls"><button id="speed" class="quiet">${uz.speedWorking}</button><span id="turn" aria-hidden="true">◷</span><button id="slice" class="quiet" hidden>${uz.slice}</button></div><section id="results" hidden aria-live="polite"></section><footer><div id="hint">${uz.rehearsal}</div><button id="finish" class="primary" disabled>${uz.finish}<span>✓</span></button><div id="best">${uz.best} <b>—</b></div></footer><dialog><button id="close" class="quiet">${uz.back}</button><div class="eyebrow">${uz.all}</div><h2>${uz.choose}</h2><div id="tiles"></div></dialog><dialog id="section-dialog"><button id="close-slice" class="quiet">${uz.back}</button><h2>${uz.slice}</h2><div id="section-art"></div><p id="section-note"></p></dialog></main>`;
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>("canvas"),
   studio = $("#studio"),
@@ -30,9 +28,12 @@ try {
   storage = localStorage;
 } catch {}
 const records = new Records(storage);
-let shape = fresh(),
+let sim = new Throwing(target);
+let geometryRevision = -1;
+let epoch = performance.now();
+let shape = sim.shape(),
   opened = false,
-  phase: "clay" | "firing" | "result" = "clay",
+  phase: "clay" | "firing" | "result" | "collapsed" = "clay",
   timer = 0;
 let best = records.get(target.id),
   viewSpan = 4.4;
@@ -66,6 +67,7 @@ function bestUI() {
     .join("");
 }
 bestUI();
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const lightGraphics =
   matchMedia("(pointer: coarse)").matches ||
   new URLSearchParams(window.location.search).get("quality") === "low";
@@ -109,8 +111,8 @@ const clay = new THREE.MeshStandardMaterial({
   bumpMap: createRidges(),
   bumpScale: 0.008,
 });
-const footY = 0.12,
-  segments = 64,
+const footY = 0.08,
+  segments = 48,
   rows = N * 2 + 2;
 const geometry = new THREE.BufferGeometry();
 const vertices = new Float32Array(rows * (segments + 1) * 3),
@@ -136,35 +138,23 @@ geometry.setIndex(indices);
 const pot = new THREE.Mesh(geometry, clay);
 scene.add(pot);
 function updateGeometry() {
-  for (let row = 0; row < rows; row++) {
-    let r: number, y: number;
-    if (row < N) {
-      r = shape.radii[row];
-      y = (shape.height * row) / (N - 1);
-    } else if (row < 2 * N) {
-      const i = 2 * N - 1 - row,
-        t = i / (N - 1);
-      r = opened
-        ? Math.max(0.12, shape.radii[i] - 0.085)
-        : shape.radii[i] * (0.02 + 0.98 * t);
-      y = opened
-        ? 0.12 + (shape.height - 0.12) * t
-        : shape.height * (0.92 + 0.08 * t);
-    } else if (row === 2 * N) {
-      r = 0;
-      y = opened ? 0.12 : shape.height * 0.92;
-    } else {
-      r = 0;
-      y = 0;
-    }
+  for (let row = 0; row < rows; row++)
     for (let k = 0; k <= segments; k++) {
-      const a = (k / segments) * Math.PI * 2,
-        index = (row * (segments + 1) + k) * 3;
-      vertices[index] = r * Math.cos(a);
+      const angle = (k / segments) * TAU;
+      let r = 0,
+        y = 0;
+      if (row < N) {
+        ({ r, y } = sim.surface(row / (N - 1), angle));
+      } else if (row < 2 * N) {
+        ({ r, y } = sim.surface((2 * N - 1 - row) / (N - 1), angle, true));
+      } else if (row === 2 * N) {
+        y = sim.base(Math.floor((k / segments) * SECTORS) % SECTORS);
+      }
+      const index = (row * (segments + 1) + k) * 3;
+      vertices[index] = r * Math.cos(angle);
       vertices[index + 1] = y + footY;
-      vertices[index + 2] = r * Math.sin(a);
+      vertices[index + 2] = r * Math.sin(angle);
     }
-  }
   geometry.attributes.position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
@@ -176,11 +166,13 @@ bottom.position.y = footY;
 scene.add(bottom);
 const wheel = new THREE.Group();
 scene.add(wheel);
+const wheelhead = new THREE.Group();
+wheel.add(wheelhead);
 const bench = new THREE.Mesh(
   new THREE.BoxGeometry(8, 0.18, 5),
   new THREE.MeshStandardMaterial({ color: 0x634631, roughness: 1 }),
 );
-bench.position.set(0, -0.54, -0.8);
+bench.position.set(0, -0.515, -0.8);
 scene.add(bench);
 const wheelMat = new THREE.MeshStandardMaterial({
   color: 0x77796f,
@@ -193,7 +185,7 @@ for (const [r, h, y] of [
 ]) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 96), wheelMat);
   m.position.y = y;
-  wheel.add(m);
+  (y === 0 ? wheelhead : wheel).add(m);
 }
 for (const r of [1.48, 1.68, 1.82]) {
   const ring = new THREE.Mesh(
@@ -202,14 +194,46 @@ for (const r of [1.48, 1.68, 1.82]) {
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.085;
-  wheel.add(ring);
+  wheelhead.add(ring);
 }
 const mark = new THREE.Mesh(
   new THREE.BoxGeometry(0.08, 0.004, 0.17),
   new THREE.MeshBasicMaterial({ color: 0xd0c7ab }),
 );
 mark.position.set(1.65, 0.09, 0);
-wheel.add(mark);
+wheelhead.add(mark);
+const speck = new THREE.Mesh(
+  new THREE.SphereGeometry(0.025, 8, 6),
+  new THREE.MeshBasicMaterial({ color: 0x613b27 }),
+);
+pot.add(speck);
+const weakSpot = new THREE.Mesh(
+  new THREE.SphereGeometry(0.045, 10, 6),
+  new THREE.MeshBasicMaterial({ color: 0xffac79, depthTest: false }),
+);
+weakSpot.renderOrder = 16;
+pot.add(weakSpot);
+const fixedGuide = new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(1.15, 0.15, 0),
+    new THREE.Vector3(1.15, 1.1, 0),
+  ]),
+  new THREE.LineBasicMaterial({ color: 0xd5c395 }),
+);
+scene.add(fixedGuide);
+const grips = [-1, 1].map(() => {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 10, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffdf91, depthTest: false }),
+  );
+  m.renderOrder = 15;
+  m.visible = false;
+  scene.add(m);
+  return m;
+});
+let guideShown = true,
+  requestedSpeed = 2;
+
 const guideMaterial = new THREE.LineDashedMaterial({
   color: 0xf9e7bd,
   dashSize: 0.045,
@@ -287,17 +311,44 @@ function showBand(t: number) {
   band.visible = true;
 }
 function refresh() {
+  shape = sim.shape();
+  opened = sim.stage === "shape";
   updateGeometry();
   bottom.scale.setScalar(shape.radii[0]);
   $("#live strong").textContent = opened ? fmt(score(shape, target)) : "—";
 }
+function coach() {
+  if (phase !== "clay") return;
+  cue.textContent =
+    sim.stage === "center"
+      ? uz.center
+      : sim.stage === "open"
+        ? uz.openWheel
+        : sim.warning
+          ? sim.hand
+            ? uz.thin
+            : uz.bank
+          : sim.rushed
+            ? uz.rushed
+            : uz.pull;
+  finish.disabled = !sim.canFinish;
+  fixedGuide.visible = sim.stage === "center";
+}
 function resize() {
-  gesture = null;
+  cancelHand();
   band.visible = false;
   const w = Math.max(1, studio.clientWidth),
     h = Math.max(1, studio.clientHeight);
   renderer.setSize(w, h, false);
   viewSpan = Math.max(4.4, (3.5 * w) / h);
+  if (phase === "collapsed")
+    viewSpan = Math.max(
+      viewSpan,
+      2 *
+        (Math.max(...sim.cells.flat().map((c) => c.r)) +
+          Math.max(...sim.cells.map((_, j) => sim.height(j)))) +
+        0.3,
+    );
   camera.position.set(0, 5.55, 10);
   camera.lookAt(0, 1.25, 0);
   camera.left = -viewSpan / 2;
@@ -324,123 +375,193 @@ let gesture: null | {
   id: number;
   x: number;
   y: number;
-  t: number;
+  startY: number;
   side: number;
-  rim: boolean;
-  intent: string;
-  start: Shape;
+  mode: Hand["mode"];
 } = null;
+function at() {
+  return (performance.now() - epoch) / 1000;
+}
+function cancelHand() {
+  const old = gesture;
+  gesture = null;
+  if (old && canvas.hasPointerCapture(old.id))
+    canvas.releasePointerCapture(old.id);
+  sim.enqueue({ time: at(), hand: null });
+  for (const grip of grips) grip.visible = false;
+}
+function sendHand(e: PointerEvent) {
+  const g = gesture;
+  if (!g) return;
+  const unit = project(0, 0).y - project(0, 1).y;
+  const y = clamp(g.startY - (e.clientY - g.y) / unit, 0.05, 2.7);
+  sim.enqueue({
+    time: at(),
+    hand: {
+      id: g.id,
+      mode: g.mode,
+      y,
+      offset: clamp(
+        ((e.clientX - g.x) * g.side * viewSpan) / canvas.clientWidth,
+        -0.35,
+        0.35,
+      ),
+      azimuth: g.side > 0 ? 0 : Math.PI,
+      radius:
+        (Math.abs(e.clientX - project(0, 0).x) * viewSpan) / canvas.clientWidth,
+    },
+  });
+}
 canvas.addEventListener("pointerdown", (e) => {
   sound.unlock();
   if (phase !== "clay" || gesture || !e.isPrimary) return;
-  const c = project(0, shape.height * 0.5),
-    rim = project(0, shape.height);
-  if (!opened) {
-    if (
-      Math.abs(e.clientX - c.x) < canvas.clientWidth * 0.24 &&
-      Math.abs(e.clientY - c.y) < 100
-    ) {
-      opened = true;
-      finish.disabled = false;
-      cue.textContent = uz.drag;
-      refresh();
-    }
-    return;
-  }
+  const c = project(0, shape.height * 0.5);
+  const side = e.clientX < c.x ? -1 : 1;
   let nearest = Infinity,
-    t = 0;
+    t = 0.5;
   for (let i = 0; i < N; i++) {
-    const p = project(
-      (e.clientX < c.x ? -1 : 1) * shape.radii[i],
-      (shape.height * i) / (N - 1),
-    );
-    const d = Math.hypot(p.x - e.clientX, p.y - e.clientY);
-    if (d < nearest) {
-      nearest = d;
+    const p = project(side * shape.radii[i], (shape.height * i) / (N - 1));
+    const distance = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+    if (distance < nearest) {
+      nearest = distance;
       t = i / (N - 1);
     }
   }
-  const nearRim =
-    (t > 0.9 && nearest < 48) ||
-    (Math.abs(e.clientY - rim.y) < 24 &&
-      Math.abs(e.clientX - c.x) <
-        ((shape.radii[N - 1] * canvas.clientWidth) / viewSpan) * 0.55);
-  if (nearest > 58 && !nearRim) return;
-  if (nearRim) t = 1;
+  const top = project(0, shape.height);
+  if (sim.stage === "open") {
+    if (Math.abs(e.clientX - top.x) > 65 || Math.abs(e.clientY - top.y) > 65)
+      return;
+    t = 1;
+  } else if (nearest > 65) return;
   gesture = {
     id: e.pointerId,
     x: e.clientX,
     y: e.clientY,
-    t,
-    side: e.clientX < c.x ? -1 : 1,
-    rim: nearRim,
-    intent: "",
-    start: { height: shape.height, radii: [...shape.radii] },
+    startY: t * shape.height,
+    side,
+    mode:
+      sim.stage === "center"
+        ? "center"
+        : sim.stage === "open"
+          ? "open"
+          : "pull",
   };
   canvas.setPointerCapture(e.pointerId);
-  showBand(t);
+  sendHand(e);
   e.preventDefault();
 });
 canvas.addEventListener("pointermove", (e) => {
-  const g = gesture;
-  if (!g || e.pointerId !== g.id) return;
-  const rect = canvas.getBoundingClientRect();
+  if (!gesture || gesture.id !== e.pointerId) return;
+  const r = canvas.getBoundingClientRect();
   if (
-    e.clientX < rect.left - 24 ||
-    e.clientX > rect.right + 24 ||
-    e.clientY < rect.top - 24 ||
-    e.clientY > rect.bottom + 24
+    e.clientX < r.left - 24 ||
+    e.clientX > r.right + 24 ||
+    e.clientY < r.top - 24 ||
+    e.clientY > r.bottom + 24
   ) {
-    release(e);
+    cancelHand();
     return;
   }
-  const dx = e.clientX - g.x,
-    dy = e.clientY - g.y;
-  if (!g.intent) {
-    if (Math.hypot(dx, dy) < 6) return;
-    g.intent = g.rim && Math.abs(dy) > Math.abs(dx) * 1.2 ? "height" : "width";
-  }
-  if (g.intent === "height") {
-    const p0 = project(0, 0),
-      p1 = project(0, 1);
-    shape = {
-      ...g.start,
-      height: clamp(
-        g.start.height - dy / (p0.y - p1.y),
-        limits.minHeight,
-        limits.maxHeight,
-      ),
-    };
-  } else
-    shape = widen(g.start, g.t, (dx * g.side * viewSpan) / canvas.clientWidth);
-  cue.textContent = uz.height;
-  refresh();
-  showBand(g.t);
-  sound.clay();
+  sendHand(e);
 });
-function release(e: PointerEvent) {
-  if (gesture?.id === e.pointerId) {
-    gesture = null;
-    band.visible = false;
-    if (canvas.hasPointerCapture(e.pointerId))
-      canvas.releasePointerCapture(e.pointerId);
-  }
-}
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
-  canvas.addEventListener(event, release as EventListener);
+  canvas.addEventListener(event, (e) => {
+    if ((e as PointerEvent).pointerId === gesture?.id) cancelHand();
+  });
 window.addEventListener("blur", () => {
-  gesture = null;
-  band.visible = false;
+  cancelHand();
+  sim.resetClock(at());
 });
 document.addEventListener("visibilitychange", () => {
-  gesture = null;
-  band.visible = false;
+  cancelHand();
+  sim.resetClock(at());
 });
+$("#speed").onclick = () => {
+  sound.unlock();
+  const next = (requestedSpeed + 2) % 3;
+  requestedSpeed = next;
+  sim.enqueue({ time: at(), hand: null, speed: next });
+  $("#speed").textContent = [uz.speedStop, uz.speedSlow, uz.speedWorking][next];
+};
+$("#guide").onclick = () => {
+  guideShown = !guideShown;
+  guideGroup.visible = guideShown;
+  $("#guide").setAttribute("aria-pressed", String(guideShown));
+};
+function sectionView() {
+  const section = sim.section(),
+    scale = Math.min(
+      80,
+      130 /
+        Math.max(
+          ...[...section.outer, ...section.oppositeOuter].map((p) =>
+            Math.abs(p.r),
+          ),
+        ),
+    ),
+    base = 245;
+  const path = (pts: { r: number; y: number }[], side: number) =>
+    pts
+      .map(
+        (p, i) =>
+          `${i ? "L" : "M"}${150 + side * p.r * scale},${base - p.y * scale}`,
+      )
+      .join(" ");
+  const left =
+      path(section.oppositeOuter, -1) +
+      " " +
+      path([...section.oppositeInner].reverse(), -1).replace("M", "L") +
+      " Z",
+    right =
+      path(section.outer, 1) +
+      " " +
+      path([...section.inner].reverse(), 1).replace("M", "L") +
+      " Z";
+  const weak =
+    section.outer[Math.round((section.weak.band / (BANDS - 1)) * (N - 1))];
+  const floor = `M${150 - section.oppositeOuter[0].r * scale},${base} L${150 + section.outer[0].r * scale},${base} L${150 + section.inner[0].r * scale},${base - section.inner[0].y * scale} L${150 - section.oppositeInner[0].r * scale},${base - section.oppositeInner[0].y * scale} Z`;
+  $("#section-art").innerHTML =
+    `<svg viewBox="0 0 300 270" role="img" aria-label="${uz.weakBand}"><path d="${floor} ${left} ${right}" fill="#b97652" stroke="#ebcda2"/><line x1="${150 - weak.r * scale - 12}" x2="${150 + weak.r * scale + 12}" y1="${base - weak.y * scale}" y2="${base - weak.y * scale}" stroke="#f5a784" stroke-dasharray="4 3"/><circle cx="${150 + weak.r * scale}" cy="${base - weak.y * scale}" r="5" fill="#f5a784"/></svg>`;
+  $("#section-note").textContent =
+    uz.weakBand +
+    " · " +
+    (section.weak.thickness * 100).toFixed(1) +
+    " " +
+    uz.workshopUnits;
+  const d = $<HTMLDialogElement>("#section-dialog");
+  if (d.showModal) d.showModal();
+  else d.setAttribute("open", "");
+}
+$("#slice").onclick = sectionView;
+$("#close-slice").onclick = () => {
+  const d = $<HTMLDialogElement>("#section-dialog");
+  if (d.close) d.close();
+  else d.removeAttribute("open");
+};
+function collapsed() {
+  phase = "collapsed";
+  cancelHand();
+  guideMaterial.opacity = 0;
+  finish.disabled = false;
+  finish.textContent = uz.retry;
+  $("#slice").hidden = false;
+  cue.textContent = sim.failure!.band < 5 ? uz.collapseBase : uz.collapseWall;
+  results.innerHTML = `<p>${cue.textContent}</p>`;
+  results.hidden = false;
+  $("#hint").hidden = true;
+  resize();
+}
 function retry() {
   clearTimeout(timer);
   phase = "clay";
   opened = false;
-  shape = fresh();
+  sim = new Throwing(target);
+  geometryRevision = -1;
+  requestedSpeed = 2;
+  epoch = performance.now();
+  shape = sim.shape();
+  $("#slice").hidden = true;
+  $("#speed").textContent = uz.speedWorking;
   gesture = null;
   band.visible = false;
   clay.color.set(0xb97652);
@@ -452,16 +573,18 @@ function retry() {
   $("#hint").hidden = false;
   finish.textContent = uz.finish;
   finish.disabled = true;
-  cue.textContent = uz.open;
+  cue.textContent = uz.center;
   refresh();
+  resize();
 }
 finish.onclick = () => {
-  if (phase === "result") {
+  if (phase === "result" || phase === "collapsed") {
     retry();
     return;
   }
-  if (!opened || phase !== "clay") return;
-  gesture = null;
+  if (!sim.canFinish || phase !== "clay") return;
+  cancelHand();
+  shape = sim.shape();
   phase = "firing";
   finish.disabled = true;
   cue.textContent = uz.firing;
@@ -474,6 +597,7 @@ finish.onclick = () => {
   timer = window.setTimeout(
     () => {
       phase = "result";
+      $("#slice").hidden = false;
       clay.color.set(0xffffff);
       clay.map = glaze;
       clay.needsUpdate = true;
@@ -498,7 +622,7 @@ function closeCollection() {
   else dialog.removeAttribute("open");
 }
 $("#collection").onclick = () => {
-  gesture = null;
+  cancelHand();
   band.visible = false;
   if (dialog.showModal) dialog.showModal();
   else dialog.setAttribute("open", "");
@@ -525,14 +649,74 @@ $("#sound").onclick = () => {
 };
 refresh();
 resize();
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-let last = 0;
-let firstFrame = true;
+let last = 0,
+  firstFrame = true,
+  lastScore = 0;
 renderer.setAnimationLoop((time) => {
-  if (!reduced.matches && phase === "clay")
-    wheel.rotation.y += Math.min((time - last) / 1000, 0.04) * 0.16;
+  if (document.hidden) {
+    sim.resetClock(at());
+    return;
+  }
+  if (phase === "clay" || phase === "collapsed") {
+    if (!dialog.open && !$<HTMLDialogElement>("#section-dialog").open)
+      sim.advanceTo(Math.max(0, (time - epoch) / 1000 - 0.06));
+    else sim.resetClock(at());
+    if (sim.revision !== geometryRevision) {
+      updateGeometry();
+      geometryRevision = sim.revision;
+    }
+    if (time - lastScore > 180) {
+      shape = sim.shape();
+      $("#live strong").textContent =
+        sim.stage === "shape" ? fmt(score(shape, target)) : "—";
+      lastScore = time;
+    }
+    if (sim.stage === "collapsed" && phase === "clay") collapsed();
+    coach();
+  }
+  wheelhead.rotation.y = reducedMotion.matches ? 0 : -sim.angle;
+  pot.rotation.y = reducedMotion.matches ? 0 : -sim.angle;
+  const dot = sim.surface(0.63, 0.4);
+  speck.position.set(
+    (dot.r + 0.01) * Math.cos(0.4),
+    footY + dot.y,
+    (dot.r + 0.01) * Math.sin(0.4),
+  );
+  const weakness = sim.failure ?? sim.warning;
+  weakSpot.visible = !!weakness;
+  if (weakness) {
+    const a = (weakness.sector / SECTORS) * TAU,
+      p = sim.surface(weakness.band / (BANDS - 1), a);
+    weakSpot.position.set(
+      (p.r + 0.012) * Math.cos(a),
+      footY + p.y,
+      (p.r + 0.012) * Math.sin(a),
+    );
+  }
+  const hand = sim.hand;
+  for (let i = 0; i < grips.length; i++) {
+    grips[i].visible = !!hand && phase === "clay";
+    if (hand) {
+      const side = Math.cos(hand.azimuth) > 0 ? 1 : -1;
+      const r =
+        shape.radii[Math.round(clamp(hand.y / shape.height, 0, 1) * (N - 1))];
+      grips[i].position.set(
+        side * ((hand.radius ?? r) + (i === 0 ? -0.07 : 0.07)),
+        footY + hand.y,
+        0.03,
+      );
+    }
+  }
+  $("#turn").textContent =
+    Math.round((sim.speed / TAU) * 60) +
+    " " +
+    uz.rpm +
+    " · " +
+    Math.floor(sim.angle / TAU) +
+    " " +
+    uz.turns;
+  if (phase === "clay") sound.wheel(sim.angle, sim.speed, !!hand);
   last = time;
-  if (document.hidden) return;
   renderer.render(scene, camera);
   if (firstFrame) {
     firstFrame = false;

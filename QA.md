@@ -1,3 +1,5 @@
+Current mechanics and results: [wheel-throwing QA](docs/WHEEL_QA.md). The report below describes the earlier silhouette-dragging edition.
+
 # QA report — 28 November 2026
 
 ## Implemented

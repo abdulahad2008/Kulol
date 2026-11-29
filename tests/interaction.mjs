@@ -87,263 +87,229 @@ await build({
     },
   ],
 });
+
+let clock = 0;
+const realPerformance = globalThis.performance;
+Object.defineProperty(globalThis, "performance", {
+  configurable: true,
+  value: { now: () => clock },
+});
 await import("../.qa/game.mjs");
 const { Vector3 } = await import("three");
-const { models, score } = await import("../src/core.ts");
-const canvas = document.querySelector("canvas"),
-  finish = document.querySelector("#finish");
+const { models } = await import("../src/core.ts");
+const $ = (s) => document.querySelector(s);
+const canvas = $("canvas");
 const pot = () =>
   scene.children.find(
-    (c) => c.isMesh && c.geometry.attributes.position.count === 100 * 65,
+    (c) => c.isMesh && c.geometry.attributes.position.count === 100 * 49,
   );
-const shape = () => {
+function section() {
   const a = pot().geometry.attributes.position;
   return {
-    height: a.getY(48 * 65) - 0.12,
-    radii: Array.from({ length: 49 }, (_, i) => a.getX(i * 65)),
+    height:
+      Math.max(...Array.from({ length: 49 }, (_, j) => a.getY(48 * 49 + j))) -
+      0.08,
+    radii: Array.from({ length: 49 }, (_, i) => a.getX(i * 49)),
   };
-};
+}
 function point(x, y) {
-  renderer.loop(1);
-  const p = new Vector3(x, y + 0.12, 0).project(camera);
+  const p = new Vector3(x, y + 0.08, 0).project(camera);
   return { x: ((p.x + 1) * size.w) / 2, y: ((1 - p.y) * size.h) / 2 };
 }
-const handlerTimes = [];
 function event(type, p, id = 1, primary = true) {
-  const started = performance.now();
   canvas.dispatchEvent(
     new PointerEvent(type, {
-      clientX: p.x,
-      clientY: p.y,
       pointerId: id,
       isPrimary: primary,
+      clientX: p.x,
+      clientY: p.y,
       bubbles: true,
     }),
   );
-  if (type === "pointermove" && handlerTimes.length < 2000)
-    handlerTimes.push(performance.now() - started);
 }
-function drag(p, dx, dy = 0) {
+const frameTimes = [];
+function run(seconds, move) {
+  const frames = Math.ceil(seconds * 30);
+  for (let i = 0; i < frames; i++) {
+    clock += (seconds * 1000) / frames;
+    if (move) move((i + 1) / frames);
+    const start = realPerformance.now();
+    renderer.loop(clock);
+    if (frameTimes.length < 3000)
+      frameTimes.push(realPerformance.now() - start);
+  }
+}
+function pressHold(p, seconds, end = p) {
   event("pointerdown", p);
-  event("pointermove", {
-    x: p.x + Math.sign(dx) * 7,
-    y: p.y + Math.sign(dy) * 7,
-  });
-  event("pointermove", { x: p.x + dx, y: p.y + dy });
-  event("pointerup", { x: p.x + dx, y: p.y + dy });
+  run(seconds, (f) =>
+    event("pointermove", {
+      x: p.x + (end.x - p.x) * f,
+      y: p.y + (end.y - p.y) * f,
+    }),
+  );
+  event("pointerup", end);
+  run(0.15);
 }
-function open() {
-  const s = shape();
-  event("pointerdown", point(0, s.height * 0.5));
-  assert.equal(finish.disabled, false);
+function centerOpen() {
+  let s = section();
+  pressHold(point(s.radii[24], s.height * 0.5), 10);
+  assert.match($("#cue").textContent, /O‘rtasini/);
+  s = section();
+  const top = point(0, s.height);
+  pressHold(top, 10, { x: top.x + 18, y: top.y });
+  assert.equal($("#finish").disabled, false);
 }
-function select(i) {
-  document.querySelector("#collection").click();
-  document.querySelector(`[data-id="${models[i].id}"]`).click();
-  open();
-}
-const tick = () => new Promise((r) => setTimeout(r, 10));
+assert.match($("#cue").textContent, /markazga/);
+assert.equal($("#finish").disabled, true);
 assert.equal(document.querySelectorAll("[data-id]").length, 24);
-assert.equal(finish.disabled, true);
-open();
-for (const side of [-1, 1])
-  for (const direction of [-1, 1]) {
-    const s = shape(),
-      p = point(side * s.radii[24], s.height * 0.5);
-    drag(p, direction * 15);
-    const after = shape();
-    assert.equal(Math.sign(after.radii[24] - s.radii[24]), side * direction);
+const played = [];
+for (const index of [0, 4, 8, 18]) {
+  $("#collection").click();
+  $(`[data-id="${models[index].id}"]`).click();
+  centerOpen();
+  for (let pass = 0; pass < (index === 8 ? 1 : 3); pass++) {
+    const s = section();
+    const y = Math.max(0.15, s.height * 0.2),
+      p = point(s.radii[10], y),
+      unit = point(0, 0).y - point(0, 1).y;
+    pressHold(p, 6, {
+      x: p.x + (index === 18 ? -4 : 5),
+      y: p.y - Math.min(0.8, s.height * 0.7) * unit,
+    });
   }
-console.log("PASS left/right drags on both sides");
-let before = shape();
-let p = point(before.radii[48], before.height);
-event("pointerdown", p);
-event("pointermove", { x: p.x + 15, y: p.y });
-const during = shape();
-event("pointercancel", p);
-event("pointermove", { x: p.x + 50, y: p.y });
-assert.deepEqual(shape(), during);
-event("pointerdown", p, 2, false);
-event("pointermove", { x: p.x + 50, y: p.y }, 2, false);
-assert.deepEqual(shape(), during);
-console.log("PASS cancellation and secondary touch ignored");
-select(0);
-let lockedStart = shape(),
-  rp = point(lockedStart.radii[48], lockedStart.height);
-event("pointerdown", rp);
-event("pointermove", { x: rp.x, y: rp.y - 20 });
-event("pointermove", { x: rp.x + 35, y: rp.y - 20 });
-event("pointerup", rp);
-assert.deepEqual(shape().radii, lockedStart.radii);
-assert.ok(shape().height > lockedStart.height);
-select(0);
-lockedStart = shape();
-rp = point(lockedStart.radii[48], lockedStart.height);
-event("pointerdown", rp);
-event("pointermove", { x: rp.x + 20, y: rp.y });
-event("pointermove", { x: rp.x + 20, y: rp.y - 25 });
-event("pointerup", rp);
-assert.equal(shape().height, lockedStart.height);
-select(0);
-lockedStart = shape();
-rp = point(lockedStart.radii[24], lockedStart.height * 0.5);
-event("pointerdown", rp);
-event("pointermove", { x: size.w / 2 - 20, y: rp.y });
-const cross1 = shape().radii[24];
-event("pointermove", { x: size.w / 2 - 30, y: rp.y });
-assert.ok(shape().radii[24] <= cross1);
-event("pointerup", rp);
-select(0);
-lockedStart = shape();
-rp = point(lockedStart.radii[24], lockedStart.height * 0.5);
-event("pointerdown", rp);
-event("pointermove", { x: size.w + 50, y: rp.y });
-event("pointermove", { x: rp.x + 20, y: rp.y });
-assert.deepEqual(shape(), lockedStart);
-event("pointerdown", rp);
-window.dispatchEvent(new Event("blur"));
-event("pointermove", { x: rp.x + 20, y: rp.y });
-assert.deepEqual(shape(), lockedStart);
-event("pointerdown", rp);
-observers.forEach((o) => o.cb());
-event("pointermove", { x: rp.x + 20, y: rp.y });
-assert.deepEqual(shape(), lockedStart);
-const wheelGroup = scene.children.find(
-  (c) => c.isGroup && c.children.some((x) => x.isMesh),
-);
-const rotation = wheelGroup.rotation.y;
-renderer.loop(5000);
-assert.equal(wheelGroup.rotation.y, rotation);
-console.log(
-  "PASS locked height/width intent, center crossing, leaving canvas, blur, resize interruption, reduced motion",
-);
-const attempts = [];
-for (const index of [0, 4, 8, 12, 16, 18, 20]) {
-  select(index);
-  const target = models[index];
-  let s = shape(),
-    p = point(s.radii[48], s.height);
-  const unit = point(0, 0).y - point(0, 1).y;
-  drag(p, 0, -(target.height - s.height) * unit);
-  for (let pass = 0; pass < 100; pass++) {
-    for (let i = 0; i < 49; i += 3) {
-      s = shape();
-      const error = target.radii[i] - s.radii[i];
-      if (Math.abs(error) < 0.002) continue;
-      const span = camera.right - camera.left;
-      drag(
-        point(s.radii[i], (s.height * i) / 48),
-        (error * 0.55 * size.w) / span,
-      );
-    }
-  }
-  const current = score(shape(), target);
-  attempts.push({ id: target.id, score: current });
-  assert.ok(current > 95, `${target.id} score ${current}`);
-  const beforeFiring = shape();
-  finish.click();
-  await tick();
-  assert.deepEqual(shape(), beforeFiring);
-  assert.equal(document.querySelector("#results").hidden, false);
-  assert.ok(
-    document
-      .querySelector("#results")
-      .textContent.includes(current.toFixed(1) + "%"),
-  );
-  finish.click();
-  open();
-  finish.click();
-  await tick();
-  assert.ok(
-    document
-      .querySelector("#best")
-      .textContent.includes(current.toFixed(1) + "%"),
-  );
-}
-console.log(
-  "PASS representative attempts via actual pointer handlers",
-  attempts,
-);
-for (let i = 0; i < models.length; i++) {
-  select(i);
-  assert.equal(document.querySelector("h1").textContent, models[i].name);
-  assert.equal(document.querySelector(".selected").dataset.id, models[i].id);
-}
-console.log("PASS all 24 models selectable via collection buttons");
-const original = localStorage.getItem("kulol.records.v1");
-assert.equal(Object.keys(JSON.parse(original).best).length, 7);
-for (const width of [360, 390]) {
-  size = { w: width, h: 360 };
-  const beforeResizeScore = document.querySelector("#live strong").textContent;
-  observers.forEach((o) => o.cb());
-  renderer.loop(2);
   assert.equal(
-    document.querySelector("#live strong").textContent,
-    beforeResizeScore,
+    $("#finish").disabled,
+    false,
+    models[index].id + " remains sound",
   );
-  assert.equal(document.querySelectorAll("[data-id]").length, 24);
+  const before = Array.from(pot().geometry.attributes.position.array);
+  $("#finish").click();
+  await new Promise((r) => setTimeout(r, 5));
+  renderer.loop(clock);
+  assert.equal($("#results").hidden, false);
+  assert.deepEqual(
+    Array.from(pot().geometry.attributes.position.array),
+    before,
+  );
+  const current = $("#results .score").firstChild.textContent;
+  played.push({ id: models[index].id, result: current });
+  assert.ok(parseFloat(current) > 0);
+  $("#slice").click();
+  assert.ok($("#section-art svg"));
+  assert.match($("#section-note").textContent, /zaif/);
+  $("#close-slice").click();
+  $("#finish").click();
+  assert.match($("#cue").textContent, /markazga/);
+  assert.equal($("#finish").disabled, true);
 }
 console.log(
-  "PASS resize handlers at 360 and 390 CSS px (DOM simulation, no layout renderer)",
+  "PASS normal-entry center/open/pull/finish/retry and Kesim",
+  played,
 );
-handlerTimes.sort((a, b) => a - b);
-const cpu = {
-  samples: handlerTimes.length,
-  p50: handlerTimes[Math.floor(handlerTimes.length * 0.5)],
-  p95: handlerTimes[Math.floor(handlerTimes.length * 0.95)],
-};
+// Interrupted touches must not remain active. No direct geometry or simulation mutation.
+centerOpen();
+let s = section(),
+  p = point(s.radii[20], s.height * 0.4);
+event("pointerdown", p);
+run(0.2);
+event("pointercancel", p);
+run(0.2);
+const beforeCancel = Array.from(pot().geometry.attributes.position.array);
+run(1);
+assert.deepEqual(
+  Array.from(pot().geometry.attributes.position.array),
+  beforeCancel,
+);
+event("pointerdown", p, 2, false);
+run(1);
+assert.deepEqual(
+  Array.from(pot().geometry.attributes.position.array),
+  beforeCancel,
+);
+// Backgrounding cancels the grip and discards elapsed wall-clock time.
+event("pointerdown", p);
+window.dispatchEvent(new Event("blur"));
+clock += 60000;
+document.dispatchEvent(new Event("visibilitychange"));
+run(0.2);
+const beforeBackground = Array.from(pot().geometry.attributes.position.array);
+run(0.5);
+assert.deepEqual(
+  Array.from(pot().geometry.attributes.position.array),
+  beforeBackground,
+);
+$("#guide").click();
+assert.equal($("#guide").getAttribute("aria-pressed"), "false");
+$("#speed").click();
+run(2);
+assert.match($("#speed").textContent, /Sekin/);
+$("#speed").click();
+run(2);
+assert.match($("#turn").textContent, /0 ayl/);
+$("#speed").click();
+run(2);
+assert.match($("#speed").textContent, /Ish/);
+for (const width of [360, 390]) {
+  size = { w: width, h: 340 };
+  observers.forEach((o) => o.cb());
+  run(0.1);
+  assert.ok(Number.isFinite(camera.left));
+}
 console.log(
-  "CPU pointer-handler timings, milliseconds (stub GPU; not frame rate)",
-  cpu,
+  "PASS cancel, secondary touch, guide toggle, speed/coast and 360/390 resize handlers",
 );
+// Deliberately overload the lower support through the same input listeners.
+$("#collection").click();
+$('[data-id="piyola-01"]').click();
+centerOpen();
+const recordsBeforeCollapse = localStorage.getItem("kulol.records.v1");
+s = section();
+p = point(s.radii[10], 0.2);
+event("pointerdown", p);
+event("pointermove", { x: p.x + 32, y: p.y });
+for (let i = 0; i < 100 && !$("#cue").textContent.includes("ko‘tara"); i++)
+  run(1);
+assert.match($("#cue").textContent, /ko‘tara/);
+event("pointerup", p);
+run(2);
+assert.equal(localStorage.getItem("kulol.records.v1"), recordsBeforeCollapse);
+$("#slice").click();
+assert.match($("#section-note").textContent, /zaif/);
+assert.ok($("#section-art circle"));
+$("#close-slice").click();
+$("#finish").click();
+assert.match($("#cue").textContent, /markazga/);
+console.log(
+  "PASS actual-input collapse, same-data section and unchanged personal records",
+);
+frameTimes.sort((a, b) => a - b);
+const cpu = {
+  samples: frameTimes.length,
+  p50: frameTimes[Math.floor(frameTimes.length * 0.5)],
+  p95: frameTimes[Math.floor(frameTimes.length * 0.95)],
+};
+console.log("CPU simulation + geometry + DOM frame milliseconds (no GPU)", cpu);
+const saved = localStorage.getItem("kulol.records.v1");
+document.body.innerHTML = '<div id="app"></div>';
+await import("../.qa/game.mjs?reload");
+assert.ok(
+  $("#best").textContent.includes(
+    JSON.parse(saved).best["piyola-01"].toFixed(1) + "%",
+  ),
+);
+console.log("PASS records after application reload");
 await writeFile(
-  ".qa/interaction-results.json",
+  ".qa/throwing-interaction.json",
   JSON.stringify(
     {
       environment:
-        "Happy DOM with real Three geometry/math and stub renderer. No GPU, visual or device claim.",
-      attempts,
+        "Happy DOM, real Three geometry and math, stub renderer. Not browser or GPU QA.",
+      played,
       cpu,
     },
     null,
     2,
   ),
 );
-// Exercise normal application initialization again against the saved device data.
-document.body.innerHTML = '<div id="app"></div>';
-await import("../.qa/game.mjs?reload");
-assert.ok(
-  document
-    .querySelector("#best")
-    .textContent.includes(
-      JSON.parse(original).best["piyola-01"].toFixed(1) + "%",
-    ),
-);
-assert.equal(document.querySelectorAll("[data-id]").length, 24);
-console.log("PASS application reload keeps records; fired geometry unchanged");
-// Reload with denied storage access, then open and finish through normal controls.
-Object.defineProperty(globalThis, "localStorage", {
-  configurable: true,
-  get() {
-    throw new Error("Storage denied");
-  },
-});
-document.body.innerHTML = '<div id="app"></div>';
-await import("../.qa/game.mjs?denied");
-const c2 = document.querySelector("canvas");
-const s2 = shape(),
-  p2 = point(0, s2.height * 0.5);
-c2.dispatchEvent(
-  new PointerEvent("pointerdown", {
-    clientX: p2.x,
-    clientY: p2.y,
-    pointerId: 1,
-    isPrimary: true,
-  }),
-);
-document.querySelector("#finish").click();
-await tick();
-assert.equal(document.querySelector("#results").hidden, false);
-assert.match(document.querySelector("#results").textContent, /seansda/);
-console.log("PASS unavailable storage end-to-end in simulated DOM");
+Object.defineProperty(globalThis, "performance", { value: realPerformance });
 await window.happyDOM.close();

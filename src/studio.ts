@@ -58,6 +58,15 @@ export function createGlaze() {
   return texture;
 }
 export class Sound {
+  private lastQuarter = -1;
+  wheel(angle: number, speed: number, contact: boolean) {
+    const quarter = Math.floor(angle / (Math.PI * 0.5));
+    if (quarter !== this.lastQuarter && speed > 0.05) {
+      this.lastQuarter = quarter;
+      this.tone(70 + speed * 9, 0.18, contact ? 0.018 : 0.006);
+    }
+  }
+
   private isMuted = false;
   private master?: GainNode;
   get muted() {

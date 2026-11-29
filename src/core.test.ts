@@ -74,19 +74,6 @@ test("correcting known error improves monotonically; partial score remains real"
   }
   assert.ok(score(fresh(), m) > 20);
 });
-test("Gaussian brush can reach all 24 contours to at least 99% without direct profile replacement", () => {
-  for (const target of models) {
-    let s = { ...fresh(), height: target.height };
-    for (let pass = 0; pass < 160; pass++) {
-      for (let i = 0; i < N; i += 2) {
-        const error = target.radii[i] - s.radii[i];
-        s = widen(s, i / (N - 1), error * 0.45);
-      }
-    }
-    const value = score(s, target);
-    assert.ok(value >= 99, `${target.id}: ${value}`);
-  }
-});
 test("records preserve other targets, strict higher precision, reload, first and worse attempts", () => {
   let raw: string | null = null;
   const store = {
