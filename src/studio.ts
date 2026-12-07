@@ -117,6 +117,58 @@ export class Sound {
   }
 }
 
+// Looping background sound. Track 0 is silence, 1 birdsong, 2 dutor.
+// Both recordings are original (generated for Kulol), not existing songs.
+const TRACKS = ["", "audio/qushlar.mp3", "audio/dutor.mp3"];
+const VOLUME = [0, 0.7, 0.45];
+const STORE = "kulol.music.v1";
+export class Ambience {
+  track = 0;
+  private audio: HTMLAudioElement | null = null;
+  private isMuted = false;
+  constructor() {
+    try {
+      const saved = Number(localStorage.getItem(STORE));
+      if (saved > 0 && saved < TRACKS.length) this.track = saved;
+    } catch {}
+  }
+  get muted() {
+    return this.isMuted;
+  }
+  set muted(value: boolean) {
+    this.isMuted = value;
+    if (this.audio) this.audio.muted = value;
+  }
+  cycle() {
+    this.track = (this.track + 1) % TRACKS.length;
+    try {
+      localStorage.setItem(STORE, String(this.track));
+    } catch {}
+    this.play();
+  }
+  // Called from the first user gesture so a remembered track can start.
+  resume() {
+    if (this.track && !this.audio) this.play();
+  }
+  private play() {
+    this.audio?.pause();
+    this.audio = null;
+    if (!this.track || typeof Audio === "undefined") return;
+    try {
+      const audio = new Audio(
+        new URL(TRACKS[this.track], document.baseURI).href,
+      );
+      audio.loop = true;
+      audio.volume = VOLUME[this.track];
+      audio.muted = this.isMuted;
+      const started = audio.play();
+      if (started && typeof started.catch === "function")
+        started.catch(() => {});
+      this.audio = audio;
+    } catch {}
+  }
+}
+
 export function createRidges() {
   const canvas = document.createElement("canvas");
   canvas.width = 8;

@@ -306,6 +306,27 @@ assert.match($("#turn").textContent, /0 ayl/);
 $("#speed").click();
 run(2);
 assert.match($("#speed").textContent, /Ish/);
+// One more tap returns to "Charx o‘zi" (automatic working speed).
+$("#speed").click();
+assert.match($("#speed").textContent, /o‘zi/);
+assert.equal($("#speed").classList.contains("manual"), false);
+// The live pad draws the simulated wall and, while shaping, the target.
+run(0.2);
+assert.ok($("#pad-art path.wall"));
+// Background sound cycles Jim → Qushlar → Dutor → Jim and is remembered.
+assert.match($("#music").textContent, /Jim/);
+$("#music").click();
+assert.match($("#music").textContent, /Qushlar/);
+assert.equal(localStorage.getItem("kulol.music.v1"), "1");
+$("#music").click();
+assert.match($("#music").textContent, /Dutor/);
+$("#music").click();
+assert.match($("#music").textContent, /Jim/);
+// Mute keeps its icon and reports its state.
+$("#sound").click();
+assert.equal($("#sound").getAttribute("aria-pressed"), "true");
+assert.ok($("#sound svg"));
+$("#sound").click();
 for (const width of [360, 390]) {
   size = { w: width, h: 340 };
   observers.forEach((o) => o.cb());
