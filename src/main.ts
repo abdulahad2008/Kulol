@@ -1,4 +1,4 @@
-import * as THREE from "three";
+﻿import * as THREE from "three";
 import {
   models,
   score,
@@ -12,12 +12,25 @@ import "./style.css";
 import { thumbMotion } from "./thumb";
 import { Throwing, SECTORS, BANDS, TAU, type Hand } from "./throwing";
 import { uz } from "./i18n";
-import { createGlaze, createRidges, Sound } from "./studio";
+import { createGlaze, createRidges, Sound, Ambience } from "./studio";
 let target = models[0];
 const sound = new Sound();
+const ambience = new Ambience();
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = `<main><header><div class="brand">${uz.title}<span>${uz.subtitle}</span></div><button id="sound" class="quiet" aria-label="${uz.mute}">♪</button><button id="collection" class="quiet">${uz.collection} <span>24</span></button></header><section class="heading"><div class="eyebrow">${uz.families[target.family]}</div><h1>${target.name}</h1><div class="coaching"><span id="step">${uz.steps[0]}</span><p id="cue">${uz.padCenter}</p><progress id="hold-progress" max="1" value="0" aria-label="${uz.holdProgress}"></progress></div></section><div id="scene-toolbar"><button id="guide" class="guide-label quiet" aria-pressed="true">${uz.guide}</button><div id="live"><span>${uz.accuracy}</span><strong>—</strong></div></div><div id="studio"><canvas aria-label="${uz.canvas}"></canvas></div><div id="wheel-controls"><button id="speed" class="quiet">${uz.speedWorking}</button><span id="turn" aria-hidden="true">◷</span><button id="slice" class="quiet" hidden>${uz.slice}</button></div><button id="touchpad" aria-label="${uz.padCenter}" aria-describedby="cue"><span class="pad-left" aria-hidden="true">${uz.padNarrow}</span><span class="pad-up" aria-hidden="true">↑</span><span class="pad-right" aria-hidden="true">${uz.padWide}</span><span class="pad-grip" aria-hidden="true"></span></button><section id="results" hidden aria-live="polite"></section><footer><div id="hint">${uz.rehearsal}</div><button id="finish" class="primary" disabled>${uz.finish}<span>✓</span></button><div id="best">${uz.best} <b>—</b></div></footer><dialog><button id="close" class="quiet">${uz.back}</button><div class="eyebrow">${uz.all}</div><h2>${uz.choose}</h2><div id="tiles"></div></dialog><dialog id="section-dialog"><button id="close-slice" class="quiet">${uz.back}</button><h2>${uz.slice}</h2><div id="section-art"></div><p id="section-note"></p></dialog></main>`;
+const svg = {
+  note: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>`,
+  speaker: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M17 9a4 4 0 0 1 0 6"/></svg>`,
+  usta: `<svg class="avatar" width="40" height="40" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" class="avatar-bg"/><circle cx="17" cy="18" r="7.5" fill="#d9a77e"/><path d="M10 19 q2 11 7 11 q5 0 7 -11 q-3 4 -7 4 q-4 0 -7 -4z" fill="#f4f1ea"/><path d="M13.5 20.5 q3.5 -1.5 7 0" fill="none" stroke="#f4f1ea" stroke-width="1.6" stroke-linecap="round"/><path d="M8.5 14 L10 7.5 Q17 5 24 7.5 L25.5 14 Q17 15.5 8.5 14 Z" fill="#1d1a18"/><g fill="#f4f1ea"><path d="M11.5 12.5 q1 -3.5 2.6 -3.6 q-0.8 2.2 -2.6 3.6z"/><path d="M22.5 12.5 q-1 -3.5 -2.6 -3.6 q0.8 2.2 2.6 3.6z"/><path d="M17 13.4 q-1.3 -2.3 0 -4.6 q1.3 2.3 0 4.6z"/></g></svg>`,
+  seal: `<svg viewBox="0 0 140 140" aria-hidden="true"><path class="seal-body" d="M132 70A9 9 0 0 1 129 89.2A9 9 0 0 1 120.2 106.4A9 9 0 0 1 106.4 120.2A9 9 0 0 1 89.2 129A9 9 0 0 1 70 132A9 9 0 0 1 50.8 129A9 9 0 0 1 33.6 120.2A9 9 0 0 1 19.8 106.4A9 9 0 0 1 11 89.2A9 9 0 0 1 8 70A9 9 0 0 1 11 50.8A9 9 0 0 1 19.8 33.6A9 9 0 0 1 33.6 19.8A9 9 0 0 1 50.8 11A9 9 0 0 1 70 8A9 9 0 0 1 89.2 11A9 9 0 0 1 106.4 19.8A9 9 0 0 1 120.2 33.6A9 9 0 0 1 129 50.8A9 9 0 0 1 132 70Z"/><circle cx="70" cy="70" r="47" fill="none" class="seal-dots"/></svg>`,
+  piyola: `<svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M1.5 2.5H18.5L15.6 12.5H4.4Z"/></svg>`,
+  dial: `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" class="dial-track"/><path class="dial-arc" d="M13 2A11 11 0 0 1 23.5 16"/><circle cx="13" cy="13" r="2.5" class="dial-hub"/></svg>`,
+  arch: `<svg viewBox="0 0 200 62" preserveAspectRatio="none" aria-hidden="true"><path class="arch-body" d="M0 62L0 30C0 16 70 12 100 0C130 12 200 16 200 30L200 62Z"/><path class="arch-line" d="M6 56L6 31C6 21 72 17 100 7C128 17 194 21 194 31L194 56Z" vector-effect="non-scaling-stroke"/></svg>`,
+};
+app.innerHTML = `<main><section id="stage"><div id="backdrop" aria-hidden="true"></div><div id="studio"><canvas aria-label="${uz.canvas}"></canvas></div><header><div class="brand"><span class="wordmark">${uz.title}</span><span class="model"><span id="model-name">${target.name}</span><span id="best">${uz.bestShort} <b>—</b></span></span></div><div class="actions"><button id="music" class="chip" aria-label="${uz.music}: ${uz.musicTracks[0]}">${svg.note}<span>${uz.musicTracks[0]}</span></button><button id="sound" class="round" aria-label="${uz.mute}" aria-pressed="false">${svg.speaker}</button><button id="collection" class="dotted">24 ${uz.shapes}</button></div></header><div class="usta">${svg.usta}<div class="bubble"><p id="cue">${uz.padCenter}</p><div class="usta-row"><span class="usta-name">${uz.ustaName}</span><progress id="hold-progress" max="1" value="0" aria-label="${uz.holdProgress}"></progress></div></div></div><div id="live" class="seal" role="status" aria-label="${uz.accuracy}">${svg.seal}<strong>—</strong><span>${uz.fit}</span></div><div class="stage-tools"><button id="guide" class="chip small" aria-pressed="true">${uz.guide}</button><button id="slice" class="chip small" hidden>${uz.slice}</button><span id="turn" aria-hidden="true"></span></div></section><section id="panel"><div class="progress-row"><div id="steps" aria-hidden="true">${svg.piyola.repeat(5)}</div><div id="step"></div></div><button id="touchpad" aria-label="${uz.padCenter}" aria-describedby="cue"><svg id="pad-art" aria-hidden="true"></svg><span class="pad-left" aria-hidden="true">${uz.padNarrow}</span><span class="pad-right" aria-hidden="true">${uz.padWide}</span><span id="pad-hint" aria-hidden="true">${uz.padHold}</span></button><section id="results" hidden aria-live="polite"></section><footer><button id="speed" class="speed">${svg.dial}<span><b id="speed-name"></b><small id="speed-detail"></small></span></button><button id="finish" class="arch" disabled>${svg.arch}<span id="finish-label">${uz.finish}</span></button></footer><div id="hint" hidden>${uz.rehearsal}</div></section><dialog><button id="close" class="chip">${uz.back}</button><div class="eyebrow">${uz.all}</div><h2>${uz.choose}</h2><div id="tiles"></div></dialog><dialog id="section-dialog"><button id="close-slice" class="chip">${uz.back}</button><h2>${uz.slice}</h2><div id="section-art"></div><p id="section-note"></p></dialog></main>`;
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const setFinish = (text: string) => {
+  $("#finish-label").textContent = text;
+};
 const canvas = $<HTMLCanvasElement>("canvas"),
   studio = $("#studio"),
   touchpad = $<HTMLButtonElement>("#touchpad"),
@@ -101,9 +114,10 @@ const scene = new THREE.Scene(),
   camera = new THREE.OrthographicCamera(-2.3, 2.3, 3, -1, 0.1, 50);
 camera.position.set(0, 5.3, 10);
 camera.lookAt(0, 1, 0);
-scene.add(new THREE.HemisphereLight(0xf1f7ec, 0x584336, 2.5));
-const light = new THREE.DirectionalLight(0xffe4c5, 3.5);
-light.position.set(-3, 6, 5);
+scene.add(new THREE.HemisphereLight(0xfff0dc, 0x5a4030, 2.2));
+// Warm afternoon light from the lattice window on the left of the backdrop.
+const light = new THREE.DirectionalLight(0xffd9a8, 3.8);
+light.position.set(-5, 6, 4);
 scene.add(light);
 const glaze = createGlaze();
 const clay = new THREE.MeshStandardMaterial({
@@ -170,15 +184,24 @@ const wheel = new THREE.Group();
 scene.add(wheel);
 const wheelhead = new THREE.Group();
 wheel.add(wheelhead);
-const bench = new THREE.Mesh(
-  new THREE.BoxGeometry(8, 0.18, 5),
-  new THREE.MeshStandardMaterial({ color: 0x634631, roughness: 1 }),
+// No bench mesh: the workshop backdrop provides the floor. A soft contact
+// shadow grounds the wheel on the photographed floor.
+const floorShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(2.4, 64),
+  new THREE.MeshBasicMaterial({
+    color: 0x1a0f08,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  }),
 );
-bench.position.set(0, -0.515, -0.8);
-scene.add(bench);
+floorShadow.rotation.x = -Math.PI / 2;
+floorShadow.position.y = -0.43;
+scene.add(floorShadow);
+// Wooden wheel head, like a Rishton kick wheel.
 const wheelMat = new THREE.MeshStandardMaterial({
-  color: 0x77796f,
-  roughness: 0.75,
+  color: 0x6b4a30,
+  roughness: 0.86,
 });
 for (const [r, h, y] of [
   [1.9, 0.16, 0],
@@ -192,7 +215,7 @@ for (const [r, h, y] of [
 for (const r of [1.48, 1.68, 1.82]) {
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(r, 0.007, 4, 96),
-    new THREE.MeshBasicMaterial({ color: 0xaaa99a }),
+    new THREE.MeshBasicMaterial({ color: 0x8c6a47 }),
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.085;
@@ -200,7 +223,7 @@ for (const r of [1.48, 1.68, 1.82]) {
 }
 const mark = new THREE.Mesh(
   new THREE.BoxGeometry(0.08, 0.004, 0.17),
-  new THREE.MeshBasicMaterial({ color: 0xd0c7ab }),
+  new THREE.MeshBasicMaterial({ color: 0xe0c39a }),
 );
 mark.position.set(1.65, 0.09, 0);
 wheelhead.add(mark);
@@ -319,6 +342,67 @@ function refresh() {
   bottom.scale.setScalar(shape.radii[0]);
   $("#live strong").textContent = opened ? fmt(score(shape, target)) : "—";
 }
+const padHintEl = $("#pad-hint"),
+  padArt = $<SVGSVGElement & HTMLElement>("#pad-art");
+// Five real steps: centre, open, raise the wall, cut off (finish), fire.
+function showStep(index: number) {
+  const step = $("#step");
+  const label = `${index + 1} / 5 · <em>${uz.steps[index]}</em>`;
+  if (step.innerHTML !== label) step.innerHTML = label;
+  document.querySelectorAll("#steps svg").forEach((icon, i) => {
+    icon.setAttribute(
+      "class",
+      i < index ? "done" : i === index ? "current" : "",
+    );
+  });
+}
+let padDrawn = 0;
+// Live half cross-section on the shaping pad: the real wall from the
+// simulation, the target as Rishtan dots, and the two fingers.
+function drawPad(time: number) {
+  if (time - padDrawn < 80 || touchpad.hidden) return;
+  padDrawn = time;
+  const w = Math.max(120, touchpad.clientWidth),
+    h = Math.max(80, touchpad.clientHeight);
+  const x0 = 34,
+    y0 = h - 16;
+  const outer = Array.from({ length: N }, (_, i) =>
+    sim.surface(i / (N - 1), 0),
+  );
+  const inner = Array.from({ length: N }, (_, i) =>
+    sim.surface(i / (N - 1), 0, true),
+  );
+  const maxR = Math.max(0.6, ...target.radii, ...outer.map((p) => p.r));
+  const maxH = Math.max(0.5, target.height, ...outer.map((p) => p.y));
+  const k = Math.min((w - x0 - 28) / maxR, (h - 34) / maxH);
+  const X = (r: number) => (x0 + r * k).toFixed(1),
+    Y = (y: number) => (y0 - y * k).toFixed(1);
+  const wall =
+    `M${x0} ${y0} ` +
+    outer.map((p) => `L${X(p.r)} ${Y(p.y)}`).join(" ") +
+    " " +
+    [...inner]
+      .reverse()
+      .map((p) => `L${X(p.r)} ${Y(p.y)}`)
+      .join(" ") +
+    ` L${x0} ${Y(inner[0].y)} Z`;
+  const goal = target.radii
+    .map(
+      (r, i) => `${i ? "L" : "M"}${X(r)} ${Y((target.height * i) / (N - 1))}`,
+    )
+    .join(" ");
+  let fingers = "";
+  const hand = sim.hand;
+  if (sim.stage === "shape") {
+    const y = hand ? hand.y : Math.max(0.14, shape.height * 0.22);
+    const t = clamp(y / Math.max(0.01, shape.height), 0, 1);
+    const r = hand?.radius ?? shape.radii[Math.round(t * (N - 1))];
+    const cls = hand ? "finger" : "finger resting";
+    fingers = `<line class="finger-line" x1="${x0}" x2="${w - 10}" y1="${Y(y)}" y2="${Y(y)}"/><circle class="${cls}" cx="${(+X(r) - 13).toFixed(1)}" cy="${Y(y)}" r="10"/><circle class="${cls}" cx="${(+X(r) + 13).toFixed(1)}" cy="${Y(y)}" r="10"/>`;
+  }
+  padArt.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  padArt.innerHTML = `<line class="axis" x1="${x0}" x2="${x0}" y1="10" y2="${y0}"/><line class="floor" x1="${x0}" x2="${w - 10}" y1="${y0}" y2="${y0}"/><path class="wall" d="${wall}"/>${guideShown ? `<path class="goal" d="${goal}"/>` : ""}${fingers}`;
+}
 function coach() {
   if (phase !== "clay") return;
   const stageIndex = sim.stage === "center" ? 0 : sim.stage === "open" ? 1 : 2;
@@ -333,11 +417,24 @@ function coach() {
             : uz.bank
           : sim.rushed
             ? uz.rushed
-            : uz.padPull;
+            : gesture?.pad && gesture.mode === "pull" && gesture.dir
+              ? {
+                  up: uz.ustaUp,
+                  wide: uz.ustaWide,
+                  narrow: uz.ustaNarrow,
+                }[gesture.dir]
+              : uz.padPull;
   if (cue.textContent !== text) cue.textContent = text;
-  const step = $("#step");
-  if (step.textContent !== uz.steps[stageIndex])
-    step.textContent = uz.steps[stageIndex];
+  showStep(stageIndex);
+  const padHint =
+    sim.stage !== "shape"
+      ? uz.padHold
+      : gesture?.pad && gesture.dir
+        ? { up: uz.padRising, wide: uz.padWiden, narrow: uz.padNarrowing }[
+            gesture.dir
+          ]
+        : uz.padSlide;
+  if (padHintEl.textContent !== padHint) padHintEl.textContent = padHint;
   const progress = $<HTMLProgressElement>("#hold-progress");
   progress.value =
     sim.stage === "center"
@@ -367,7 +464,8 @@ function resize() {
         0.3,
     );
   camera.position.set(0, 5.55, 10);
-  camera.lookAt(0, 1.25, 0);
+  // Aim above the pot so the wheel sits low, on the floor of the backdrop.
+  camera.lookAt(0, 1.95, 0);
   camera.left = -viewSpan / 2;
   camera.right = viewSpan / 2;
   camera.top = (viewSpan * h) / w / 2;
@@ -398,6 +496,7 @@ let gesture: null | {
   pad?: boolean;
   lastX?: number;
   lastY?: number;
+  dir?: "up" | "wide" | "narrow";
   startHeight: number;
 } = null;
 function at() {
@@ -419,6 +518,17 @@ function sendHand(e: PointerEvent) {
   if (g.pad) {
     g.lastX = e.clientX;
     g.lastY = e.clientY;
+    // What the finger is doing, for Usta bobo and the pad hint.
+    const dx = e.clientX - g.x,
+      dy = e.clientY - g.y;
+    g.dir =
+      Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)
+        ? dx > 0
+          ? "wide"
+          : "narrow"
+        : dy < -6
+          ? "up"
+          : undefined;
     const input = thumbMotion({
       mode: g.mode,
       startY: g.startY,
@@ -564,13 +674,36 @@ document.addEventListener("visibilitychange", () => {
   cancelHand();
   sim.resetClock(at());
 });
+// "Charx o‘zi": beginners never touch speed; the wheel stays at working
+// speed. One tap switches to manual: slow → stop → working → back to auto.
+let speedAuto = true;
+function speedUI() {
+  const button = $("#speed");
+  $("#speed-name").textContent =
+    `${uz.speedLabel} ${speedAuto ? uz.speedAuto : uz.speedManual}`;
+  $("#speed-detail").textContent = speedAuto
+    ? uz.speedAutoHint
+    : [uz.speedStop, uz.speedSlow, uz.speedWorking][requestedSpeed];
+  button.classList.toggle("manual", !speedAuto);
+  button.dataset.speed = String(requestedSpeed);
+}
 $("#speed").onclick = () => {
   sound.unlock();
-  const next = (requestedSpeed + 2) % 3;
+  let next: number;
+  if (speedAuto) {
+    speedAuto = false;
+    next = 1;
+  } else if (requestedSpeed === 1) next = 0;
+  else if (requestedSpeed === 0) next = 2;
+  else {
+    speedAuto = true;
+    next = 2;
+  }
   requestedSpeed = next;
   sim.enqueue({ time: at(), hand: null, speed: next });
-  $("#speed").textContent = [uz.speedStop, uz.speedSlow, uz.speedWorking][next];
+  speedUI();
 };
+speedUI();
 $("#guide").onclick = () => {
   guideShown = !guideShown;
   guideGroup.visible = guideShown;
@@ -632,7 +765,7 @@ function collapsed() {
   cancelHand();
   guideMaterial.opacity = 0;
   finish.disabled = false;
-  finish.textContent = uz.retry;
+  setFinish(uz.retry);
   $("#slice").hidden = false;
   cue.textContent = sim.failure!.band < 5 ? uz.collapseBase : uz.collapseWall;
   results.innerHTML = `<p>${cue.textContent}</p>`;
@@ -651,7 +784,8 @@ function retry() {
   epoch = performance.now();
   shape = sim.shape();
   $("#slice").hidden = true;
-  $("#speed").textContent = uz.speedWorking;
+  speedAuto = true;
+  speedUI();
   gesture = null;
   band.visible = false;
   clay.color.set(0xb97652);
@@ -661,10 +795,10 @@ function retry() {
   guideMaterial.opacity = 0.8;
   results.hidden = true;
   $("#hint").hidden = false;
-  finish.textContent = uz.finish;
+  setFinish(uz.finish);
   finish.disabled = true;
   cue.textContent = uz.padCenter;
-  $("#step").textContent = uz.steps[0];
+  showStep(0);
   refresh();
   resize();
 }
@@ -677,6 +811,7 @@ finish.onclick = () => {
   cancelHand();
   shape = sim.shape();
   phase = "firing";
+  showStep(3);
   touchpad.hidden = true;
   finish.disabled = true;
   cue.textContent = uz.firing;
@@ -701,7 +836,8 @@ finish.onclick = () => {
       results.hidden = false;
       $("#hint").hidden = true;
       cue.textContent = uz.result;
-      finish.textContent = uz.retry;
+      setFinish(uz.retry);
+      showStep(4);
       finish.disabled = false;
       resize();
       if (current < 100) showBand(advice.band);
@@ -725,17 +861,33 @@ $("#tiles").onclick = (e) => {
   if (!button) return;
   target = models.find((m) => m.id === button.dataset.id)!;
   best = records.get(target.id);
-  $("h1").textContent = target.name;
-  $(".heading .eyebrow").textContent = uz.families[target.family];
+  $("#model-name").textContent = target.name;
   updateGuide();
   bestUI();
   closeCollection();
   retry();
 };
+// Background sound: birdsong or an original dutor tune, chosen by the player.
+// Browsers only allow audio after a tap, so nothing plays on load.
+function musicUI() {
+  const name = uz.musicTracks[ambience.track];
+  $("#music span").textContent = name;
+  $("#music").setAttribute("aria-label", `${uz.music}: ${name}`);
+}
+$("#music").onclick = () => {
+  sound.unlock();
+  ambience.cycle();
+  musicUI();
+};
+musicUI();
+// A remembered track can only start after the first touch or click.
+document.addEventListener("pointerdown", () => ambience.resume(), {
+  once: true,
+});
 $("#sound").onclick = () => {
   sound.unlock();
   sound.muted = !sound.muted;
-  $("#sound").textContent = sound.muted ? "♪̸" : "♪";
+  ambience.muted = sound.muted;
   $("#sound").setAttribute("aria-label", sound.muted ? uz.unmute : uz.mute);
   $("#sound").setAttribute("aria-pressed", String(sound.muted));
 };
@@ -800,6 +952,7 @@ renderer.setAnimationLoop((time) => {
     }
     coach();
   }
+  drawPad(time);
   wheelhead.rotation.y = reducedMotion.matches ? 0 : -sim.angle;
   pot.rotation.y = reducedMotion.matches ? 0 : -sim.angle;
   const dot = sim.surface(0.63, 0.4);
